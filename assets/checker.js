@@ -1002,7 +1002,10 @@
       facts.people.push({ name: name, span: [at, at + name.length] });
     }
     var reFr = /\b(?:send|sent|sending|give|gave|given|hand|handed|forward|forwarded|email|emailed|mail|mailed|deliver|delivered|pass|passed|return|returned|share|shared|ship|shipped)\b[^.;:]{0,48}?\bto\s+([A-Z][a-z]+(?:\s*(?:,|and|&)\s*[A-Z][a-z]+)*)/g;
-    while ((m = reFr.exec(s))) {
+    // the verb may open the sentence ("Send the invoice to Dan"): read a
+    // copy with its first letter lowered, same length so spans hold
+    var sFr = s.charAt(0).toLowerCase() + s.slice(1);
+    while ((m = reFr.exec(sFr))) {
       var listPart = m[1], base = m.index + m[0].length - listPart.length;
       var reNm = /[A-Z][a-z]+/g, nm2;
       while ((nm2 = reNm.exec(listPart))) pushPerson(nm2[0], base + nm2.index);
@@ -3516,6 +3519,43 @@
       function mateCovered(p, ownFr, otherList) {
         return ownFr.some(function (q) { return q.s === p.s && q !== p && coveredBy(q.name, otherList); });
       }
+      // a recipient swapped: "send the invoice to Dan" on the call,
+      // "sending the invoice to Dave" in the draft. Neither name is on
+      // the other side and the rest of the two sentences match, so the
+      // person changed. Low only: a single first name is never enough
+      // for High (2026-12-12 audit).
+      function lev(a, b) {
+        var d = [], i, j;
+        for (i = 0; i <= a.length; i++) d[i] = [i];
+        for (j = 0; j <= b.length; j++) d[0][j] = j;
+        for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        return d[a.length][b.length];
+      }
+      function frameWords(s, span) {
+        var t = (s.text.slice(0, span[0]) + ' ' + s.text.slice(span[1])).toLowerCase(), out = {};
+        t.split(/[^a-z']+/).forEach(function (w) { if (w && !STOP[w]) out[stem(w)] = 1; });
+        return out;
+      }
+      mFr.forEach(function (p) {
+        if (coveredBy(p.name, draft)) return;
+        var a = frameWords(p.s, p.span), ka = Object.keys(a);
+        if (ka.length < 2) return;
+        var best = null, bestR = 0;
+        dFr.forEach(function (q) {
+          if (coveredBy(q.name, meeting)) return;
+          if (flags.some(function (f) { return f.type === 'Name' && f.draftFactText === q.name; })) return;
+          var b = frameWords(q.s, q.span), kb = Object.keys(b);
+          if (kb.length < 2) return;
+          var inter = ka.filter(function (w) { return b[w]; }).length;
+          var r = inter / Math.max(ka.length, kb.length);
+          // a name a letter or two away (Dan, Dave) needs most of the
+          // sentence to agree; a wholly different name needs nearly all
+          var close = lev(p.name.toLowerCase(), q.name.toLowerCase()) <= 2;
+          if (inter >= 2 && (r >= 0.8 || (close && r >= 0.6)) && r > bestR) { best = q; bestR = r; }
+        });
+        if (!best) return;
+        flags.push({ type: 'Name', beta: false, confidence: 'Low', draftIndex: best.s.index, draftSentence: best.s.text, draftSpan: best.span, draftFactText: best.name, meetingSentence: p.s.text, meetingSpan: p.span, meetingFactText: p.name, timestamp: p.s.timestamp, fix: fixFor(best.s.text, best.span, p.name), swapped: true });
+      });
       dFr.forEach(function (p) {
         if (coveredBy(p.name, meeting)) return;
         if (!mateCovered(p, dFr, meeting)) return;
@@ -3537,7 +3577,7 @@
       mFr.forEach(function (p) {
         if (coveredBy(p.name, draft)) return;
         if (!mateCovered(p, mFr, draft)) return;
-        if (flags.some(function (f) { return f.type === 'Name' && f.dropped && f.meetingFactText === p.name; })) return;
+        if (flags.some(function (f) { return f.type === 'Name' && (f.dropped || f.swapped) && f.meetingFactText === p.name; })) return;
         flags.push({ type: 'Name', beta: false, confidence: 'Low', draftIndex: -1, draftSentence: null, draftSpan: null, draftFactText: null, meetingSentence: p.s.text, meetingSpan: p.span, meetingFactText: p.name, timestamp: p.s.timestamp, fix: null, dropped: true });
       });
     })();
