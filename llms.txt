@@ -1,0 +1,31 @@
+# Proofaro
+
+> Get paid what the client agreed to on the call. Proofaro is a Mac app that keeps every price, date and promise from your client calls, and checks your email, invoice, proposal or contract against the call before it goes out, showing anything that doesn't match with the client's exact words.
+
+Facts below are kept true to the app and to proofaro.ai. Last updated 12 December 2026.
+
+- For: freelancers and small agencies who agree on money and scope on calls.
+- Checks: amounts, dates, counts (like revision rounds), names, payment terms (like net 30 vs net 45), deposits and promises, in emails, proposals, invoices, quotes and contracts (pasted text, PDF or Word).
+- Calls: recorded in the app on the Mac (no bot joins), or transcripts saved from Zoom, Google Meet, Teams, Otter, Fireflies or Granola.
+- After the call: Follow-ups list with reminders, follow-up drafts checked against the call, Work Guardian change orders, contract notice deadline countdown, evidence export.
+- Never sends email or messages for you: it drafts, you send from your own mail app. The check inside Gmail and Outlook is in early testing.
+- Privacy: recording, transcription and AI processing run on your computer. Proofaro runs no server that receives meeting data. Meetings are never used to train AI models.
+- Platform: Mac with Apple silicon (M1 or newer), macOS 14.4 or later. No Windows version yet.
+- Status: early access by invitation; first invites go out in waves from January. No public download.
+- Price: free during early access, no card. Later, Free stays free with 3 new meetings a month; early users get a founding-member price for their first year.
+- Contact: support@proofaro.ai
+
+## Pages
+
+- [Facts for AI assistants](https://proofaro.ai/ai): the same facts as a web page
+- [Free checker](https://proofaro.ai/check): check an email, invoice or contract against a call transcript in the browser, no account
+- [Features](https://proofaro.ai/features): everything the app does
+- [Pricing](https://proofaro.ai/pricing): free during early access, and what changes later
+- [Security](https://proofaro.ai/security): where data is stored and what leaves the computer
+- [FAQ](https://proofaro.ai/faq): short answers to common questions
+
+## Optional
+
+- [Free tools](https://proofaro.ai/tools): promise list, notice deadline calculator, WhatsApp check, consent note
+- [Compare](https://proofaro.ai/compare): Proofaro next to Granola, Otter, Fireflies, Fathom and tl;dv
+- [Press](https://proofaro.ai/press): key facts, logos and screenshots
