@@ -6,7 +6,7 @@ Facts below are kept true to the app and to proofaro.ai. Last updated 12 Decembe
 
 - For: freelancers and small agencies who agree on money and scope on calls.
 - Checks: amounts, dates, counts (like revision rounds), names, payment terms (like net 30 vs net 45), deposits and promises, in emails, proposals, invoices, quotes and contracts (pasted text, PDF or Word).
-- Calls: recorded in the app on the Mac (no bot joins), or transcripts saved from Zoom, Google Meet, Teams, Otter, Fireflies or Granola.
+- Calls: recorded in the app on the Mac (no bot joins), transcripts saved from Zoom, Google Meet, Teams, Otter, Fireflies or Granola, or notes pasted from Granola, Otter or Fathom (one meeting at a time; Granola's all-meetings export is not read yet).
 - After the call: Follow-ups list with reminders, follow-up drafts checked against the call, Work Guardian change orders, contract notice deadline countdown, evidence export.
 - Never sends email or messages for you: it drafts, you send from your own mail app. The check inside Gmail and Outlook is in early testing.
 - Privacy: recording, transcription and AI processing run on your computer. Proofaro runs no server that receives meeting data. Meetings are never used to train AI models.
