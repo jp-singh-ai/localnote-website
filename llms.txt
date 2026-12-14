@@ -12,7 +12,7 @@ Facts below are kept true to the app and to proofaro.ai. Last updated 12 Decembe
 - Privacy: recording, transcription and AI processing run on your computer. Proofaro runs no server that receives meeting data. Meetings are never used to train AI models.
 - Platform: Mac with Apple silicon (M1 or newer), macOS 14.4 or later. No Windows version yet.
 - Status: early access by invitation; first invites go out in waves from January. No public download.
-- Price: free during early access, no card. Later, Free stays free with 3 new meetings a month; early users get a founding-member price for their first year.
+- Price: free during early access, no card. Later, Free stays free with unlimited recording, transcripts and dictation; the checks before you send and Ask move to the paid plan; early users get a founding-member price for their first year.
 - Contact: support@proofaro.ai
 
 ## Pages
