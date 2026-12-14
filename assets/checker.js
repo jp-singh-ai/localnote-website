@@ -89,6 +89,16 @@
     }
     return out;
   }
+  // "2 revision rounds", "3 logo concepts": a singular modifier before a
+  // plural head noun. The head is what is counted, so "2 revision rounds"
+  // and "three rounds of revisions" compare (Dec 14 final audit: missed).
+  // A time word stays the noun ("a 12 month contract" is 12 months).
+  function headNoun(noun, rest) {
+    if (/s$/i.test(noun) || /^(?:day|week|month|year|hour|minute|second|night|page|person|man|time)$/i.test(noun)) return null;
+    var hm = rest.match(/^\s+([A-Za-z]{4,})\b/);
+    if (!hm || !/[^s]s$/i.test(hm[1]) || /(?:ss|us|is)$/i.test(hm[1]) || STOP[hm[1].toLowerCase()]) return null;
+    return { noun: hm[1], len: hm[0].length };
+  }
   function normNoun(w) {
     var n = w.toLowerCase();
     if (n.length > 3 && /ies$/.test(n)) n = n.slice(0, -3) + 'y';
@@ -753,7 +763,8 @@
       }
       var nounM = after.match(/^\s+(?:of\s+the\s+|of\s+)?([A-Za-z]+)/);
       if (nounM && !COUNT_ADJ[nounM[1].toLowerCase()] && !STOP[nounM[1].toLowerCase()] && nounM[1].length >= 3) {
-        facts.counts.push({ value: val, raw: s.slice(m.index, m.index + rawW.length), span: [m.index, m.index + rawW.length], noun: normNoun(nounM[1]), nounRaw: nounM[1] });
+        var hdW = /^\s+of\b/i.test(nounM[0]) ? null : headNoun(nounM[1], after.slice(nounM[0].length));
+        facts.counts.push({ value: val, raw: s.slice(m.index, m.index + rawW.length), span: [m.index, m.index + rawW.length], noun: normNoun(hdW ? hdW.noun : nounM[1]), nounRaw: hdW ? nounM[1] + ' ' + hdW.noun : nounM[1] });
         mask(m.index, m.index + rawW.length); work = masked.join(''); continue;
       }
       if (nounM && COUNT_ADJ[nounM[1].toLowerCase()]) {
@@ -829,6 +840,8 @@
       // a true decimal is not a grouped form ("1.5 units": the part
       // after the dot is not exactly three digits) and is untouched.
       if (/^\d{1,3}(?:\.\d{3})+$/.test(m[0])) num = parseInt(m[0].replace(/\./g, ''), 10);
+      var hdD = noun === nm[1] ? headNoun(noun, aft.slice(nm[0].length)) : null;
+      if (hdD) { facts.counts.push({ value: num, raw: s.slice(m.index, m.index + m[0].length), span: [m.index, m.index + m[0].length], noun: normNoun(hdD.noun), nounRaw: noun + ' ' + hdD.noun }); continue; }
       facts.counts.push({ value: num, raw: s.slice(m.index, m.index + m[0].length), span: [m.index, m.index + m[0].length], noun: normNoun(noun), nounRaw: noun });
     }
     // label-form counts: a whole line "Revisions: 3" / "Designers - two"
@@ -846,7 +859,7 @@
       // read as the first word after the number. Use the label's first word
       // the same way when it is a plain noun (invoice line items, Dec 11).
       var firstL = lm[1].trim().split(/\s+/);
-      if (firstL.length === 2) {
+      if (firstL.length === 2 && !headNoun(firstL[0], ' ' + firstL[1])) {
         var f0 = firstL[0].toLowerCase();
         if (!STOP[f0] && !COUNT_ADJ[f0] && !MONTHS[f0] && WEEKDAYS[f0] === undefined && !/^(total|extra|additional|new|more|free|paid|max|min|maximum|minimum|number|no)$/.test(f0)) nounL = firstL[0];
       }
@@ -4098,6 +4111,21 @@
             var pPct = (pdS.facts.percent || [])[0];
             if (pPct) pShare = { v: pPct.value / 100, label: pPct.raw };
             else { var pFr = scanFractionWords(pdS.text); if (pFr.length) pShare = { v: pFr[0], label: null }; }
+            // the share said only in the meeting ("Fifty percent deposit up
+            // front" vs "a deposit of $1,200"; Dec 14 final audit): the same
+            // part named in one meeting line with exactly one share
+            if (!pShare) {
+              var pWord = pComp[1].toLowerCase().replace(/\s+/g, ' ').replace(/^up ?front$/, 'upfront');
+              var pFound = [];
+              meeting.forEach(function (ms) {
+                var mc = COMPONENT_RE.exec(ms.text);
+                if (!mc || mc[1].toLowerCase().replace(/\s+/g, ' ') !== pWord) return;
+                var live = (ms.facts.percent || []).filter(function (x) { return !x.rejected && !x.history && !x.conditional; });
+                if (live.length === 1) pFound.push({ v: live[0].value / 100, label: null, fromMeeting: true, s: ms, span: live[0].span, raw: live[0].raw });
+                else if (!live.length) { var mf = scanFractionWords(ms.text); if (mf.length === 1) pFound.push({ v: mf[0], label: null, fromMeeting: true }); }
+              });
+              if (pFound.length && pFound.every(function (x) { return Math.abs(x.v - pFound[0].v) < 0.0001; })) pShare = pFound[0];
+            }
           }
           var pMs = null;
           for (var pmi = 0; pShare && pmi < meeting.length; pmi++) if (meeting[pmi].text === fl.meetingSentence) { pMs = meeting[pmi]; break; }
@@ -4120,8 +4148,12 @@
               fl.fix = fixFor(pdS.text, pdF.span, pRepl);
               var pCur = pdF.currency || pMf.currency || null;
               fl.gap = pCur ? { amount: Math.round((pTarget - pdF.value) * 100) / 100, currency: pCur, period: pdF.period || null } : null;
-              fl.calc = (pShare.label || (Math.round(pShare.v * 1000) / 10) + '%') + ' of ' + fl.meetingFactText + ' is ' + pRepl + '.';
+              var pWholeTxt = pShare.fromMeeting && pCur && CUR_SYM[pCur] ? CUR_SYM[pCur] + fmtGrouped(pMf.value, Math.round(pMf.value) !== pMf.value ? 2 : 0) : fl.meetingFactText;
+              fl.calc = (pShare.label || (Math.round(pShare.v * 1000) / 10) + '%') + ' of ' + pWholeTxt + ' is ' + pRepl + '.';
               fl.component = true;
+              if (pShare.fromMeeting && fl.confidence === 'Low') fl.confidence = 'High';
+              // cite the call's own line about the part, which the calc line explains
+              if (pShare.fromMeeting && pShare.s && pShare.span) { fl.meetingSentence = pShare.s.text; fl.meetingSpan = pShare.span; fl.meetingFactText = pShare.raw; fl.timestamp = pShare.s.timestamp; }
             }
           }
         }
