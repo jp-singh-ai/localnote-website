@@ -115,13 +115,13 @@ p,li{font-size:16px;line-height:1.65;color:#2c2a33}
 </div>
 <div class="modal" id="modal" role="presentation"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"><div class="dialoghead"><div><span class="sectionLabel" id="dialogEyebrow"></span><h2 id="dialogTitle"></h2></div><button class="close" id="close" aria-label="Close">×</button></div><div id="modalContent"></div></div></div>
 <template id="invite-form-template">
-<p class="inviteIntro">Free during early access. Leave your email to join the list for an invite.</p>
+<p class="inviteIntro">Free during early access, Mac first. Leave your email to join the list for an invite.</p>
 <form id="invite-form" method="post">
 <label class="inviteLabel" for="invite-email">Email address</label>
 <input class="formInput" autocomplete="email" id="invite-email" maxlength="254" name="email" placeholder="you@example.com" required type="email"/>
 <label class="inviteLabel" for="invite-os">Which OS will you use?</label>
 <select class="formInput" id="invite-os" name="operating_system" required><option disabled selected value="">Select your operating system</option><option value="macOS">macOS</option><option value="Windows">Windows</option><option value="Linux">Linux</option></select>
-<p class="inviteNote" id="invite-os-note" hidden>Mac-only for now. We'll email you when Windows is ready.</p>
+<p class="inviteNote" id="invite-os-note" hidden>Mac first. Windows and Linux are coming soon, and we'll email you when yours is ready.</p>
 <input type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0">
 <label class="inviteNote" for="invite-updates" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input id="invite-updates" name="product_updates" type="checkbox" value="yes" style="margin-top:3px;flex:none"/> <span>Also email me occasional product updates. Optional, unsubscribe any time.</span></label>
 <input type="hidden" name="source" value="direct">

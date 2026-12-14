@@ -10,7 +10,7 @@ Facts below are kept true to the app and to proofaro.ai. Last updated 12 Decembe
 - After the call: Follow-ups list with reminders, follow-up drafts checked against the call, Work Guardian change orders, contract notice deadline countdown, evidence export.
 - Never sends email or messages for you: it drafts, you send from your own mail app. The check inside Gmail and Outlook is in early testing.
 - Privacy: recording, transcription and AI processing run on your computer. Proofaro runs no server that receives meeting data. Meetings are never used to train AI models.
-- Platform: Mac with Apple silicon (M1 or newer), macOS 14.4 or later. No Windows version yet.
+- Platform: Mac with Apple silicon (M1 or newer), macOS 14.4 or later. Mac first; Windows and Linux are coming soon.
 - Status: early access by invitation; first invites go out in waves from January. No public download.
 - Price: free during early access, no card. Later, Free stays free with unlimited recording, transcripts, dictation and the checks before you send; Ask, briefs and documents move to the paid plan; early users get a founding-member price for their first year.
 - Contact: support@proofaro.ai
