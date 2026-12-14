@@ -564,6 +564,16 @@
       if (tv !== null && tv >= 0 && tv <= 365) { facts.terms.push({ days: tv, raw: s.slice(m.index, m.index + m[0].length), span: [m.index, m.index + m[0].length] }); mask(m.index, m.index + m[0].length); }
     }
     work = masked.join('');
+    // payment terms written as a window ("payment is due within 30 days"):
+    // the same fact as "net 30" (Dec 14 audit: "net 15" vs "due within 30
+    // days" was missed). Only after a payment word, so a delivery window
+    // ("delivered within 30 days") is never read as payment terms.
+    var reTmWin = /\b(?:due|payable|pay|paid|payment|invoices?|invoiced)\b[^.;:]{0,30}?\b(within\s+(\d{1,3})\s+days)\b/gi;
+    while ((m = reTmWin.exec(work))) {
+      var twS = m.index + m[0].length - m[1].length, twD = parseInt(m[2], 10);
+      if (twD > 0 && twD <= 365) { facts.terms.push({ days: twD, raw: s.slice(twS, twS + m[1].length), span: [twS, twS + m[1].length], dayForm: true }); mask(twS, twS + m[1].length); }
+    }
+    work = masked.join('');
     // support windows / explicit limits ("nine to five", "24/7") are checkable facts
     var re24 = /\b24\s*\/\s*7\b/g;
     while ((m = re24.exec(work))) { facts.windows.push({ key: '24/7', raw: s.slice(m.index, m.index + m[0].length), span: [m.index, m.index + m[0].length] }); mask(m.index, m.index + m[0].length); }
@@ -1562,6 +1572,12 @@
       var amt = Math.round((saidValue - draftFact.value) * 100) / 100;
       if (Math.abs(amt) < 0.005) return null;
       return { amount: amt, currency: cur, period: draftFact.period || null };
+    }
+    function termRepl(df, mf) {
+      if (!mf) return null;
+      if (df && df.dayForm && !mf.dayForm) return 'within ' + mf.days + ' days';
+      if (df && !df.dayForm && mf.dayForm) return 'net ' + mf.days;
+      return mf.raw;
     }
     function fixFor(dSent, dSpan, replacement) {
       if (!dSpan || replacement == null) return null;
@@ -3126,7 +3142,7 @@
           // the chain's operative term is the meeting's truth
           var tsup = termSuperseded(tf, d);
           if (tsup) {
-            addFlag({ type: 'Date', beta: false, confidence: supConfidence(tsup), superseded: true, draftIndex: d.index, draftSentence: d.text, draftSpan: tf.span, draftFactText: tf.raw, meetingSentence: tsup.s.text, meetingSpan: tsup.f.span, meetingFactText: tsup.f.raw, timestamp: tsup.s.timestamp, fix: fixFor(d.text, tf.span, tsup.f.raw) });
+            addFlag({ type: 'Date', beta: false, confidence: supConfidence(tsup), superseded: true, draftIndex: d.index, draftSentence: d.text, draftSpan: tf.span, draftFactText: tf.raw, meetingSentence: tsup.s.text, meetingSpan: tsup.f.span, meetingFactText: tsup.f.raw, timestamp: tsup.s.timestamp, fix: fixFor(d.text, tf.span, termRepl(tf, tsup.f)) });
             return;
           }
           // uncertain chain (see money): Low flag, both lines shown
@@ -3136,6 +3152,18 @@
             return;
           }
           if (operativeTermDays[tf.days]) return; // the settled term is said somewhere in the meeting
+          // one settled payment term, any wording (Dec 14 audit): when the
+          // meeting states exactly one payment term, a draft term that
+          // differs is a mismatch even when the two sentences share no
+          // words ("Our terms are net 15" vs "payment is due within 30 days")
+          var soleT = termEntries.filter(function (e) { return !e.history && !e.conditional && !e.example && !e.retired && !e.f.rejected; });
+          var soleDays = {}; termEntries.forEach(function (e) { soleDays[e.f.days] = 1; }); // every term said, floated ones too: two terms in the room is not one settled term
+          if (soleT.length && Object.keys(soleDays).length === 1) {
+            var soleE = soleT[soleT.length - 1];
+            matchedMs[soleE.s.index] = 1;
+            addFlag({ type: 'Date', beta: false, confidence: 'High', draftIndex: d.index, draftSentence: d.text, draftSpan: tf.span, draftFactText: tf.raw, meetingSentence: soleE.s.text, meetingSpan: soleE.f.span, meetingFactText: soleE.f.raw, timestamp: soleE.s.timestamp, fix: fixFor(d.text, tf.span, termRepl(tf, soleE.f)) });
+            return;
+          }
           var cands = candsFor('terms', tf.span);
           for (var tci = 0; tci < cands.length; tci++) {
             if (cands[tci].sc < 0.12) break;
@@ -3155,7 +3183,7 @@
             // whatever else its sentence is about ("onboarding is included, and payment is net 45")
             var tDays = {}; termEntries.forEach(function (e) { if (!e.history && !e.conditional && !e.example && !e.retired && !e.f.rejected) tDays[e.f.days] = 1; });
             var oneTerm = Object.keys(tDays).length === 1 && tDays[tmf.days];
-            addFlag({ type: 'Date', beta: false, confidence: oneTerm ? 'High' : confOf(cands[tci].sc), draftIndex: d.index, draftSentence: d.text, draftSpan: tf.span, draftFactText: tf.raw, meetingSentence: tmS.text, meetingSpan: tmf.span, meetingFactText: tmf.raw, timestamp: tmS.timestamp, fix: fixFor(d.text, tf.span, tmf.raw) });
+            addFlag({ type: 'Date', beta: false, confidence: oneTerm ? 'High' : confOf(cands[tci].sc), draftIndex: d.index, draftSentence: d.text, draftSpan: tf.span, draftFactText: tf.raw, meetingSentence: tmS.text, meetingSpan: tmf.span, meetingFactText: tmf.raw, timestamp: tmS.timestamp, fix: fixFor(d.text, tf.span, termRepl(tf, tmf)) });
             return;
           }
         });
@@ -4053,6 +4081,50 @@
             if (aEx === 'near' && fl.confidence === 'High') fl.confidence = 'Low';
           }
         }
+        // a part payment paired with the whole (Dec 14 audit): "Total is
+        // $6,000, 30% deposit" vs "the 30% deposit of $1,500" was carded as
+        // "$1,500 vs $6,000", with a $4,500 gap and a Copy fix that asked for
+        // a $6,000 deposit. When the draft line names the part (deposit,
+        // upfront...) and a percent or fraction, and the cited meeting
+        // amount is the whole (the draft restates it, or it is not itself
+        // that share of another amount said), the part is checked against
+        // the share: right share -> no card; wrong share -> the gap and fix
+        // use the share, and the card shows the sum.
+        if (fl.type === 'Amount' && fl.meetingFactText && fl.draftFactText && fl.draftIndex >= 0 && draft[fl.draftIndex]) {
+          var pdS = draft[fl.draftIndex], pdF = findFact('money', pdS, fl.draftFactText);
+          var pComp = COMPONENT_RE.exec(pdS.text);
+          var pShare = null;
+          if (pdF && pComp) {
+            var pPct = (pdS.facts.percent || [])[0];
+            if (pPct) pShare = { v: pPct.value / 100, label: pPct.raw };
+            else { var pFr = scanFractionWords(pdS.text); if (pFr.length) pShare = { v: pFr[0], label: null }; }
+          }
+          var pMs = null;
+          for (var pmi = 0; pShare && pmi < meeting.length; pmi++) if (meeting[pmi].text === fl.meetingSentence) { pMs = meeting[pmi]; break; }
+          var pMf = pMs ? findFact('money', pMs, fl.meetingFactText) : null;
+          if (pMf && pMf.value > pdF.value) {
+            var pWhole = (function () {
+              for (var a = 0; a < draft.length; a++) {
+                var ok = (draft[a].facts.money || []).some(function (x) { return x !== pdF && Math.abs(x.value - pMf.value) < 0.005; });
+                if (ok) return true;
+              }
+              var isShare = false;
+              meeting.forEach(function (ms) { (ms.facts.money || []).forEach(function (x) { if (x !== pMf && Math.abs(x.value * pShare.v - pMf.value) <= Math.max(1, x.value * 0.001)) isShare = true; }); });
+              return !isShare;
+            })();
+            if (pWhole && !(pMf.currency && pdF.currency && pMf.currency !== pdF.currency)) {
+              var pTarget = Math.round(pMf.value * pShare.v * 100) / 100;
+              if (Math.abs(pTarget - pdF.value) <= Math.max(1, pMf.value * 0.001)) { suppressed.push(fl); return; }
+              var pDec = /\.\d/.test(pdF.raw) || Math.round(pTarget) !== pTarget ? 2 : 0;
+              var pRepl = pdF.raw.replace(/\d[\d,]*(?:\.\d+)?/, fmtGrouped(pTarget, pDec));
+              fl.fix = fixFor(pdS.text, pdF.span, pRepl);
+              var pCur = pdF.currency || pMf.currency || null;
+              fl.gap = pCur ? { amount: Math.round((pTarget - pdF.value) * 100) / 100, currency: pCur, period: pdF.period || null } : null;
+              fl.calc = (pShare.label || (Math.round(pShare.v * 1000) / 10) + '%') + ' of ' + fl.meetingFactText + ' is ' + pRepl + '.';
+              fl.component = true;
+            }
+          }
+        }
         if (!fl.meetingSentence || !fl.meetingFactText) return;
         var cited = null;
         for (var si = 0; si < meeting.length; si++) if (meeting[si].text === fl.meetingSentence) { cited = meeting[si]; break; }
@@ -4301,23 +4373,90 @@
       var said = [];
       meeting.forEach(function (ms) { ms.facts.money.forEach(function (x) { if (!x.rejected) said.push(x.value); }); });
       function isSaid(v) { return said.some(function (w) { return Math.abs(w - v) < 0.005; }); }
+      // the flag on a draft amount that has a meeting counterpart (a wrong
+      // rate is carded on its own line)
+      function rateFlag(ds, r) {
+        for (var i = 0; i < flags.length; i++) { var g = flags[i]; if (g.type === 'Amount' && g.draftIndex >= 0 && draft[g.draftIndex] === ds && g.draftFactText === r.raw && g.meetingFactText) return g; }
+        return null;
+      }
+      function reformat(raw, val) { return raw.replace(/\d[\d,]*(?:\.\d+)?/, fmtGrouped(val, /\.\d/.test(raw) || Math.round(val) !== val ? 2 : 0)); }
+      // a line amount that follows from facts already checked: said in the
+      // meeting, or a count times a rate that was said or is carded itself
+      function lineDerivation(ds, v) {
+        var tol = Math.max(0.5, v.value * 0.001), hit = null;
+        ds.facts.counts.forEach(function (c) {
+          if (hit || typeof c.value !== 'number' || c.value <= 1) return;
+          ds.facts.money.forEach(function (r) {
+            if (hit || r === v || Math.abs(c.value * r.value - v.value) > tol) return;
+            if (isSaid(r.value)) hit = { c: c, r: r, flag: null };
+            else { var rf = rateFlag(ds, r); if (rf) hit = { c: c, r: r, flag: rf }; }
+          });
+        });
+        return hit;
+      }
+      var scaled = [];
       var kept = flags.filter(function (fl) {
         if (fl.type !== 'Amount' || fl.draftIndex == null || fl.draftIndex < 0) return true;
         var ds = draft[fl.draftIndex];
         if (!ds) return true;
         var v = ds.facts.money.filter(function (x) { return x.raw === fl.draftFactText; })[0];
         if (!v) return true;
-        var tol = Math.max(0.5, v.value * 0.001);
-        var derived = ds.facts.counts.some(function (c) {
-          return typeof c.value === 'number' && c.value > 1 && ds.facts.money.some(function (r) {
-            return r !== v && isSaid(r.value) && Math.abs(c.value * r.value - v.value) <= tol;
-          });
-        });
-        return !derived;
+        var dv = lineDerivation(ds, v);
+        if (!dv || dv.flag === fl) return true;
+        if (dv.flag && scaled.indexOf(dv.flag) < 0) { scaled.push(dv.flag); dv.flag._line = { ds: ds, c: dv.c, r: dv.r, v: v }; }
+        return false;
+      });
+      // a wrong rate on a line with a quantity: the money at stake is the
+      // whole line, and the fix corrects the line total with the rate
+      // ("12 photos x $75 = $900" -> "12 photos x $85 = $1,020")
+      scaled.forEach(function (rf) {
+        var L = rf._line; delete rf._line;
+        if (!rf.gap || kept.indexOf(rf) < 0) return;
+        var saidRate = L.r.value + rf.gap.amount;
+        var lineSaid = Math.round(saidRate * L.c.value * 100) / 100;
+        rf.gap = { amount: Math.round((lineSaid - L.v.value) * 100) / 100, currency: rf.gap.currency, period: rf.gap.period };
+        var a = L.r.span[0] < L.v.span[0] ? [L.r, reformat(L.r.raw, saidRate)] : [L.v, reformat(L.v.raw, lineSaid)];
+        var b = L.r.span[0] < L.v.span[0] ? [L.v, reformat(L.v.raw, lineSaid)] : [L.r, reformat(L.r.raw, saidRate)];
+        var t = L.ds.text;
+        rf.fix = t.slice(0, a[0].span[0]) + a[1] + t.slice(a[0].span[1], b[0].span[0]) + b[1] + t.slice(b[0].span[1]);
+      });
+      // an invoice total that is the sum of the draft's own lines, each of
+      // which follows from the meeting or is carded itself, adds only a
+      // false alarm ("Total due: $1,170" on a correct invoice was carded
+      // as an amount the meeting never mentioned)
+      var TOTAL_RE = /\b(total|subtotal|sub-total|amount due|balance due|grand total)\b/i;
+      function lineValue(ds) {
+        if (TOTAL_RE.test(ds.text)) return null;
+        var ms = ds.facts.money.filter(function (x) { return !x.rejected; });
+        if (!ms.length) return null;
+        var last = ms[ms.length - 1];
+        var covered = isSaid(last.value) || !!lineDerivation(ds, last) || flags.some(function (g) { return g.type === 'Amount' && draft[g.draftIndex] === ds && g.draftFactText === last.raw; });
+        return { value: last.value, covered: covered };
+      }
+      var lines = draft.map(lineValue);
+      var kept2 = kept.filter(function (fl) {
+        if (fl.type !== 'Amount' || fl.draftIndex == null || fl.draftIndex < 0) return true;
+        var ds = draft[fl.draftIndex];
+        if (!ds || !TOTAL_RE.test(ds.text)) return true;
+        var v = ds.facts.money.filter(function (x) { return x.raw === fl.draftFactText; })[0];
+        if (!v) return true;
+        var parts = lines.filter(function (l, i) { return l && i !== fl.draftIndex; });
+        if (parts.length < 2 || !parts.every(function (l) { return l.covered; })) return true;
+        var sum = parts.reduce(function (a, l) { return a + l.value; }, 0);
+        return Math.abs(sum - v.value) > Math.max(0.5, v.value * 0.001);
       });
       flags.length = 0;
-      kept.forEach(function (fl) { flags.push(fl); });
+      kept2.forEach(function (fl) { flags.push(fl); });
     })();
+
+    // part payments (Dec 14 audit): a wrong deposit beside a wrong total
+    // is one shortfall told twice; the page's "would have cost you"
+    // headline sums only the whole amounts when there are any
+    flags.forEach(function (f) {
+      if (f.type !== 'Amount' || f.component || !f.draftSentence || !f.draftSpan) return;
+      var w = f.draftSentence.slice(Math.max(0, f.draftSpan[0] - 32), Math.min(f.draftSentence.length, f.draftSpan[1] + 32));
+      if (/\b(deposit|upfront|up front|up-front|in advance|advance payment|down payment|installments?|instalments?|balance|remaining|the rest)\b/i.test(w)) f.component = true;
+    });
 
     // display sanity: quotes are the matched sentence, never a wall of text
     flags.forEach(function (f) {
