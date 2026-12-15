@@ -262,6 +262,13 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
   var PRACTICE_BODY = "Here's a practice email with one mistake in it. Press Try Send and see what Proofaro does.";
   var PRACTICE_BUTTON = "Try Send";
   var PRACTICE_RESULT_LINE = "That's it. In real emails, Proofaro checks this the moment you press Send.";
+  var PRACTICE_RUNNING = "Checking\u2026";
+  var PRACTICE_FAILED = "Proofaro didn't answer. Make sure the app is open, then press Try Send again.";
+  var PRACTICE_FIX_STALE = "That line has changed. Fix it by hand, then press Try Send again.";
+  var PRACTICE_SEND_ANYWAY_LINE = "In a real email, Send anyway sends it as you wrote it. This practice email goes nowhere.";
+  function practiceCatchHeading(card) {
+    return card.draftValue && card.meetingValue ? `Mismatch: you wrote ${card.draftValue}, the meeting said ${card.meetingValue}` : "Mismatch: this doesn't match the meeting";
+  }
   var PRACTICE_ENTRY = "Practice catch";
   var WHY_QUESTION = "Why? (optional)";
   var WHY_BUTTONS = { changed: "Changed after the call", wrongMeeting: "Wrong meeting", notAMismatch: "Not a mismatch" };
@@ -311,7 +318,8 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
     if (activeLow > 0) return `\u2713 No conflicts with ${m.title} \xB7 ${shortDate(m.date)} \u2014 ${activeLow} worth a look`;
     if (!result.checked) return null;
     const { numbers, dates, promises } = result.checked;
-    return `\u2713 Matches ${m.title} \xB7 ${shortDate(m.date)} \u2014 ${numbers} numbers, ${dates} dates, ${promises} promises checked`;
+    const n = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+    return `\u2713 Matches ${m.title} \xB7 ${shortDate(m.date)} \u2014 ${n(numbers, "number")}, ${n(dates, "date")}, ${n(promises, "promise")} checked`;
   }
   function sentStatusLine(result, cards, activeHigh) {
     const m = result.matchedMeeting;
@@ -364,13 +372,23 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
     if (item && item.length <= 32) return item.charAt(0).toUpperCase() + item.slice(1);
     return "Detail";
   }
-  var FLAG_WRONG_BUTTON = "Was this wrong?";
-  var FLAG_WRONG_THANKS = "Thanks \u2014 noted.";
+  var RIGHT_CATCH_BUTTON = "Right catch";
+  var WRONG_CATCH_BUTTON = "Wrong catch";
+  var CATCH_WHY_PLACEHOLDER = "Why? (optional)";
+  var CATCH_SEND_BUTTON = "Send to Proofaro";
+  var CATCH_SEND_LINE = "Sends your verdict, the kind of check and your words to the Proofaro team. Not your email or your meeting.";
+  var CATCH_SENT_THANKS = "Thanks \u2014 sent to the Proofaro team.";
+  var CATCH_SEND_FAILED = "Proofaro could not send that. Check the app is open and online, then try again.";
+  var CATCH_SENDING = "Sending\u2026";
+  var CATCH_SAVED_LATER = "Proofaro is still sending this. If it can't go now, the app saves it and sends it on its own, so there's no need to send it again.";
+  var CATCH_FEEDBACK_TIMEOUT_MS = 13e3;
+  var catchMarkedLine = (verdict) => verdict === "wrong" ? "You marked this a wrong catch." : "You marked this a right catch.";
+  var CATCH_SOURCE = "outlook";
   var lowLinkText = (k) => `${k} more worth a look`;
   var UNCHECKED_SEND_LINE = "Proofaro wasn't running, so this email wasn't checked.";
   var NOT_CONNECTED_SEND_LINE = "Proofaro isn't connected yet, so this email wasn't checked.";
   var NO_MATCH_LINES = {
-    "no-recipients": "Proofaro couldn't tell who this email is for, so it wasn't checked.",
+    "no-recipients": "This email is only to you, a shared inbox or no one yet, so Proofaro can't tell which meeting it's about. It wasn't checked.",
     "no-meeting-in-window": "No meeting with these people in the last 30 days, so this email wasn't checked.",
     "only-weak": "Proofaro wasn't sure which meeting this email is about, so it wasn't checked. Open Proofaro to pick one."
   };
@@ -461,6 +479,12 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
     showLow = false;
     /** v4 Precision, PR5: the cards whose "Was this wrong?" the person already tapped, for this draft */
     flagged = /* @__PURE__ */ new Set();
+    /** Send feedback: the cards marked right or wrong, their typed why, and the ones sent, for this draft */
+    verdicts = /* @__PURE__ */ new Map();
+    catchWhy = /* @__PURE__ */ new Map();
+    feedbackSent = /* @__PURE__ */ new Set();
+    feedbackSending = /* @__PURE__ */ new Set();
+    feedbackSavedLater = /* @__PURE__ */ new Set();
     /** v4 Calm mode, C2: how the standing "Why?" prompt was earned */
     whyVia = null;
     /** Promise Reminders, P6: the standing completion question a final check carried, and the draft it belongs to */
@@ -489,6 +513,11 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
         this.overrideFor = null;
         this.showLow = false;
         this.flagged = /* @__PURE__ */ new Set();
+        this.verdicts = /* @__PURE__ */ new Map();
+        this.catchWhy = /* @__PURE__ */ new Map();
+        this.feedbackSent = /* @__PURE__ */ new Set();
+        this.feedbackSending = /* @__PURE__ */ new Set();
+        this.feedbackSavedLater = /* @__PURE__ */ new Set();
         this.whyVia = null;
       }
       if (audienceKey !== this.lastAudienceKey) {
@@ -612,6 +641,54 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
       });
       if ("kind" in res || res.status !== 200) return false;
       this.flagged.add(index);
+      return true;
+    }
+    /** Send feedback: mark a card a right or a wrong catch; a wrong one is also counted, like "Was this wrong?" */
+    async markCatch(index, verdict) {
+      const m = this.entry?.result.mismatches[index];
+      if (!m) return false;
+      this.verdicts.set(index, verdict);
+      if (verdict === "wrong" && !this.flagged.has(index)) await this.flagWrong(index).catch(() => false);
+      return true;
+    }
+    /** the why the person is typing under a marked card, kept across redraws */
+    setCatchWhy(index, why) {
+      this.catchWhy.set(index, why.slice(0, 300));
+    }
+    catchWhyOf(index) {
+      return this.catchWhy.get(index) ?? "";
+    }
+    /**
+     * Send feedback: on the person's press of Send under a marked card, send the verdict, the
+     * flag's type and condition and the why through the app (POST /catch-feedback). True when the
+     * app says it was delivered.
+     */
+    async sendCatchFeedback(index) {
+      const m = this.entry?.result.mismatches[index];
+      const verdict = this.verdicts.get(index);
+      if (!m || !verdict || this.feedbackSent.has(index) || this.feedbackSending.has(index)) return false;
+      const type = m.flagType ?? (m.type === "date" ? "date" : m.type === "amount" ? "amount" : "promise");
+      this.feedbackSending.add(index);
+      let res;
+      try {
+        res = await postBridge({
+          fetchImpl: this.deps.fetchImpl,
+          token: this.deps.token(),
+          url: `${bridgeBaseOf(this.deps.url)}/catch-feedback`,
+          body: { verdict, type, condition: m.condition ?? "certain", why: this.catchWhyOf(index).trim(), source: CATCH_SOURCE },
+          timeoutMs: CATCH_FEEDBACK_TIMEOUT_MS
+        });
+      } finally {
+        this.feedbackSending.delete(index);
+      }
+      if ("kind" in res && res.kind === "timeout") {
+        this.feedbackSent.add(index);
+        this.feedbackSavedLater.add(index);
+        return true;
+      }
+      if ("kind" in res || res.status !== 200) return false;
+      if (!(res.body && typeof res.body === "object" && res.body.sent === true)) return false;
+      this.feedbackSent.add(index);
       return true;
     }
     /** "Fix it" applied: this card is settled */
@@ -893,7 +970,11 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
           lowReason: m.lowReason ?? null,
           flagType: m.flagType ?? null,
           condition: m.condition ?? null,
-          flagged: this.flagged.has(i)
+          flagged: this.flagged.has(i),
+          verdict: this.verdicts.get(i) ?? null,
+          feedbackSent: this.feedbackSent.has(i),
+          feedbackSending: this.feedbackSending.has(i),
+          feedbackSavedLater: this.feedbackSavedLater.has(i)
         };
       });
     }
@@ -1319,17 +1400,49 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
   var switcherForced = false;
   var sentMode = false;
   var practiceText = null;
+  var practiceRunning = false;
+  var practiceJustRan = false;
+  var practiceLine = "";
+  var checking = false;
   function el(tag, text, className) {
     const node = document.createElement(tag);
     if (text !== void 0) node.textContent = text;
     if (className) node.className = className;
     return node;
   }
+  function highlighted(prefix, text, value, right) {
+    const p = el("p", prefix);
+    const at = value ? text.indexOf(value) : -1;
+    if (!value || at < 0) {
+      p.append(document.createTextNode(text));
+      return p;
+    }
+    p.append(document.createTextNode(text.slice(0, at)));
+    p.append(el("mark", value, right ? "right" : void 0));
+    p.append(document.createTextNode(text.slice(at + value.length)));
+    return p;
+  }
+  function checkButton(label) {
+    const b = el("button", checking ? PRACTICE_RUNNING : label);
+    b.disabled = checking;
+    b.addEventListener("click", () => {
+      void refresh(true);
+    });
+    return b;
+  }
   async function refresh(checkFirst) {
-    snapshot = await readSnapshot();
     if (checkFirst) {
-      if (sentMode) await session.checkSentNow(snapshot);
-      else await session.checkNow(snapshot);
+      checking = true;
+      if (snapshot) render(session.paneModel(snapshot));
+    }
+    try {
+      snapshot = await readSnapshot();
+      if (checkFirst) {
+        if (sentMode) await session.checkSentNow(snapshot);
+        else await session.checkNow(snapshot);
+      }
+    } finally {
+      if (checkFirst) checking = false;
     }
     render(session.paneModel(snapshot));
   }
@@ -1397,19 +1510,12 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
       return;
     }
     if (model.state === "bridge-down") {
-      const retry = el("button", "Check again");
-      retry.addEventListener("click", () => {
-        void refresh(true);
-      });
-      root.append(el("p", "Open the Proofaro app (and check its Settings \u2192 Send-Time Check switch) \u2014 then try again. Until then, this draft sends unchecked, as it should: Proofaro never blocks your mail."), retry);
+      const retry = checkButton("Check again");
+      root.append(el("p", "Open the Proofaro app on this computer, then press Check again. If it is open, turn on Settings \u2192 Send-Time Check in the app."), retry);
       return;
     }
     if (model.state === "unknown") {
-      const go = el("button", "Check this draft");
-      go.addEventListener("click", () => {
-        void refresh(true);
-      });
-      root.append(go);
+      root.append(checkButton("Check this draft"));
       return;
     }
     const renderSwitcher = () => {
@@ -1450,26 +1556,70 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
       box.append(el("p", PRACTICE_BODY));
       const area = el("textarea");
       area.value = practiceText ?? practice.draftText;
-      area.rows = 6;
+      area.rows = 7;
       area.addEventListener("input", () => {
         practiceText = area.value;
       });
       box.append(area);
-      const trySend = el("button", PRACTICE_BUTTON);
-      trySend.addEventListener("click", () => {
-        practiceText = area.value;
-        void session.checkPractice(area.value).then(() => {
+      const trySend = el("button", practiceRunning ? PRACTICE_RUNNING : PRACTICE_BUTTON);
+      trySend.disabled = practiceRunning;
+      const runPractice = (text) => {
+        practiceText = text;
+        practiceRunning = true;
+        practiceLine = "";
+        if (snapshot) render(session.paneModel(snapshot));
+        void session.checkPractice(text).then((outcome) => {
+          practiceRunning = false;
+          practiceJustRan = true;
+          practiceLine = outcome.kind === "ok" ? "" : PRACTICE_FAILED;
           if (snapshot) render(session.paneModel(snapshot));
         });
-      });
+      };
+      trySend.addEventListener("click", () => runPractice(area.value));
       box.append(trySend);
+      if (practiceLine) box.append(el("p", practiceLine, "notice"));
       if (practice.statusLine) box.append(el("p", practice.statusLine, "clean"));
+      let firstCatch = null;
       for (const card of practice.cards) {
-        box.append(el("p", `You wrote: ${card.draftText ?? ""}`));
-        box.append(el("p", cardSourceLine(card)));
+        const c = el("div", void 0, "catch");
+        c.append(el("h3", practiceCatchHeading(card)));
+        c.append(highlighted("You wrote: ", card.draftText ?? "", card.draftValue, false));
+        c.append(highlighted("", cardSourceLine(card), card.meetingValue, true));
+        if (card.canFix && card.fix) {
+          const fix = el("button", "Fix it");
+          fix.addEventListener("click", () => {
+            const next = applyFixToBody(area.value, {
+              type: card.type,
+              draftText: card.draftText,
+              meetingText: card.meetingText,
+              timestamp: card.timestamp,
+              fix: card.fix
+            });
+            if (next === null) {
+              practiceLine = PRACTICE_FIX_STALE;
+              if (snapshot) render(session.paneModel(snapshot));
+              return;
+            }
+            runPractice(next);
+          });
+          c.append(fix);
+        }
+        const anyway = el("button", "Send anyway", "send-anyway");
+        anyway.addEventListener("click", () => {
+          practiceLine = PRACTICE_SEND_ANYWAY_LINE;
+          if (snapshot) render(session.paneModel(snapshot));
+        });
+        c.append(anyway);
+        box.append(c);
+        firstCatch ??= c;
       }
       if (practice.resultLine) box.append(el("p", practice.resultLine, "clean"));
       root.append(box);
+      if (practiceJustRan) {
+        practiceJustRan = false;
+        const target = firstCatch ?? box;
+        requestAnimationFrame(() => target.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+      }
     };
     const renderWhy = () => {
       if (!model.whyPrompt) return;
@@ -1525,6 +1675,7 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
       renderPractice();
       renderWhy();
       renderPromise();
+      root.append(checkButton("Check again"));
       return;
     }
     const lockedLine = threadLockedLine({ matchedMeeting: model.meeting, mismatches: [], candidates: [], thread: model.threadLocked ? { state: "locked", meetingId: "" } : void 0 });
@@ -1561,13 +1712,13 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
       root.append(el("p", model.cards.length ? "Every card below is settled \u2014 nothing stands against this draft." : "No mismatches found. Still worth one last read.", "clean"));
     }
     for (const card of model.cards) {
-      const box = el("section", void 0, `card ${card.state}`);
+      const box = el("section", void 0, `card ${card.state} ${card.confidence}`);
       const heading = cardHeadingFor(card);
       box.append(el("h2", card.confidence === "low" ? `${heading} \u2014 worth a look` : heading));
       const itemLine = itemLineFor(card);
       if (itemLine) box.append(el("p", itemLine, "item"));
-      if (card.draftText) box.append(el("p", `You wrote: ${card.draftText}`));
-      box.append(el("p", cardSourceLine(card)));
+      if (card.draftText) box.append(highlighted("You wrote: ", card.draftText, card.state === "open" ? card.draftValue : null, false));
+      box.append(highlighted("", cardSourceLine(card), card.state === "open" ? card.meetingValue : null, true));
       const also = alsoSaidLine(card);
       if (also) box.append(el("p", also, "note"));
       if (card.confidence === "low" && card.lowReason) box.append(el("p", card.lowReason, "note"));
@@ -1613,17 +1764,46 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
           if (snapshot) render(session.paneModel(snapshot));
         });
         box.append(dismiss);
-        if (card.flagged) {
-          box.append(el("p", FLAG_WRONG_THANKS, "settled"));
-        } else {
-          const flag = el("button", FLAG_WRONG_BUTTON);
-          flag.addEventListener("click", () => {
-            void session.flagWrong(card.index).then((ok) => {
-              if (!ok) notice = "Proofaro could not note that \u2014 the card stays as it is.";
+        if (card.feedbackSent) {
+          box.append(el("p", card.feedbackSavedLater ? CATCH_SAVED_LATER : CATCH_SENT_THANKS, "settled"));
+        } else if (card.verdict) {
+          const verdict = card.verdict;
+          box.append(el("p", catchMarkedLine(verdict), "settled"));
+          const why = document.createElement("input");
+          why.type = "text";
+          why.maxLength = 300;
+          why.placeholder = CATCH_WHY_PLACEHOLDER;
+          why.setAttribute("aria-label", CATCH_WHY_PLACEHOLDER);
+          why.className = "catch-why";
+          why.value = session.catchWhyOf(card.index);
+          why.disabled = card.feedbackSending;
+          why.addEventListener("input", () => session.setCatchWhy(card.index, why.value));
+          box.append(why);
+          const sendBtn = el("button", card.feedbackSending ? CATCH_SENDING : CATCH_SEND_BUTTON);
+          sendBtn.disabled = card.feedbackSending;
+          sendBtn.setAttribute("aria-busy", card.feedbackSending ? "true" : "false");
+          sendBtn.addEventListener("click", () => {
+            const sending = session.sendCatchFeedback(card.index);
+            if (snapshot) render(session.paneModel(snapshot));
+            void sending.then((ok) => {
+              if (!ok) notice = CATCH_SEND_FAILED;
               if (snapshot) render(session.paneModel(snapshot));
             });
           });
-          box.append(flag);
+          box.append(sendBtn);
+          box.append(el("p", CATCH_SEND_LINE, "catch-line"));
+        } else {
+          for (const [label, verdict] of [[RIGHT_CATCH_BUTTON, "right"], [WRONG_CATCH_BUTTON, "wrong"]]) {
+            const b = el("button", label);
+            b.addEventListener("click", () => {
+              const marking = session.markCatch(card.index, verdict);
+              if (snapshot) render(session.paneModel(snapshot));
+              void marking.then(() => {
+                if (snapshot) render(session.paneModel(snapshot));
+              });
+            });
+            box.append(b);
+          }
         }
         if (card.correction) {
           const correction = card.correction;
@@ -1674,11 +1854,7 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
       });
       root.append(anyway);
     }
-    const again = el("button", "Check again");
-    again.addEventListener("click", () => {
-      void refresh(true);
-    });
-    root.append(again);
+    root.append(checkButton("Check again"));
   }
   function initSentPane() {
     const root = document.getElementById("pane");

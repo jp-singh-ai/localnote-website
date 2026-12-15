@@ -297,7 +297,8 @@ ${stripQuotedHistory(snapshot.bodyText)}`);
     if (activeLow > 0) return `\u2713 No conflicts with ${m.title} \xB7 ${shortDate(m.date)} \u2014 ${activeLow} worth a look`;
     if (!result.checked) return null;
     const { numbers, dates, promises } = result.checked;
-    return `\u2713 Matches ${m.title} \xB7 ${shortDate(m.date)} \u2014 ${numbers} numbers, ${dates} dates, ${promises} promises checked`;
+    const n = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+    return `\u2713 Matches ${m.title} \xB7 ${shortDate(m.date)} \u2014 ${n(numbers, "number")}, ${n(dates, "date")}, ${n(promises, "promise")} checked`;
   }
   function sentStatusLine(result, cards, activeHigh) {
     const m = result.matchedMeeting;
@@ -323,6 +324,8 @@ ${stripQuotedHistory(snapshot.bodyText)}`);
     if (display === "detailed") return `Why this record? It's the call this email matched, on ${shortDate(m.date)}.`;
     return null;
   }
+  var CATCH_FEEDBACK_TIMEOUT_MS = 13e3;
+  var CATCH_SOURCE = "outlook";
   var UNCHECKED_SEND_LINE = "Proofaro wasn't running, so this email wasn't checked.";
   function uncheckedSendNotice(decision) {
     return decision.allow && decision.reason === "bridge-unavailable" ? UNCHECKED_SEND_LINE : null;
@@ -332,7 +335,7 @@ ${stripQuotedHistory(snapshot.bodyText)}`);
     return decision.allow && decision.reason === "not-paired" ? NOT_CONNECTED_SEND_LINE : null;
   }
   var NO_MATCH_LINES = {
-    "no-recipients": "Proofaro couldn't tell who this email is for, so it wasn't checked.",
+    "no-recipients": "This email is only to you, a shared inbox or no one yet, so Proofaro can't tell which meeting it's about. It wasn't checked.",
     "no-meeting-in-window": "No meeting with these people in the last 30 days, so this email wasn't checked.",
     "only-weak": "Proofaro wasn't sure which meeting this email is about, so it wasn't checked. Open Proofaro to pick one."
   };
@@ -405,6 +408,12 @@ ${stripQuotedHistory(snapshot.bodyText)}`);
     showLow = false;
     /** v4 Precision, PR5: the cards whose "Was this wrong?" the person already tapped, for this draft */
     flagged = /* @__PURE__ */ new Set();
+    /** Send feedback: the cards marked right or wrong, their typed why, and the ones sent, for this draft */
+    verdicts = /* @__PURE__ */ new Map();
+    catchWhy = /* @__PURE__ */ new Map();
+    feedbackSent = /* @__PURE__ */ new Set();
+    feedbackSending = /* @__PURE__ */ new Set();
+    feedbackSavedLater = /* @__PURE__ */ new Set();
     /** v4 Calm mode, C2: how the standing "Why?" prompt was earned */
     whyVia = null;
     /** Promise Reminders, P6: the standing completion question a final check carried, and the draft it belongs to */
@@ -433,6 +442,11 @@ ${stripQuotedHistory(snapshot.bodyText)}`);
         this.overrideFor = null;
         this.showLow = false;
         this.flagged = /* @__PURE__ */ new Set();
+        this.verdicts = /* @__PURE__ */ new Map();
+        this.catchWhy = /* @__PURE__ */ new Map();
+        this.feedbackSent = /* @__PURE__ */ new Set();
+        this.feedbackSending = /* @__PURE__ */ new Set();
+        this.feedbackSavedLater = /* @__PURE__ */ new Set();
         this.whyVia = null;
       }
       if (audienceKey !== this.lastAudienceKey) {
@@ -556,6 +570,54 @@ ${stripQuotedHistory(snapshot.bodyText)}`);
       });
       if ("kind" in res || res.status !== 200) return false;
       this.flagged.add(index);
+      return true;
+    }
+    /** Send feedback: mark a card a right or a wrong catch; a wrong one is also counted, like "Was this wrong?" */
+    async markCatch(index, verdict) {
+      const m = this.entry?.result.mismatches[index];
+      if (!m) return false;
+      this.verdicts.set(index, verdict);
+      if (verdict === "wrong" && !this.flagged.has(index)) await this.flagWrong(index).catch(() => false);
+      return true;
+    }
+    /** the why the person is typing under a marked card, kept across redraws */
+    setCatchWhy(index, why) {
+      this.catchWhy.set(index, why.slice(0, 300));
+    }
+    catchWhyOf(index) {
+      return this.catchWhy.get(index) ?? "";
+    }
+    /**
+     * Send feedback: on the person's press of Send under a marked card, send the verdict, the
+     * flag's type and condition and the why through the app (POST /catch-feedback). True when the
+     * app says it was delivered.
+     */
+    async sendCatchFeedback(index) {
+      const m = this.entry?.result.mismatches[index];
+      const verdict = this.verdicts.get(index);
+      if (!m || !verdict || this.feedbackSent.has(index) || this.feedbackSending.has(index)) return false;
+      const type = m.flagType ?? (m.type === "date" ? "date" : m.type === "amount" ? "amount" : "promise");
+      this.feedbackSending.add(index);
+      let res;
+      try {
+        res = await postBridge({
+          fetchImpl: this.deps.fetchImpl,
+          token: this.deps.token(),
+          url: `${bridgeBaseOf(this.deps.url)}/catch-feedback`,
+          body: { verdict, type, condition: m.condition ?? "certain", why: this.catchWhyOf(index).trim(), source: CATCH_SOURCE },
+          timeoutMs: CATCH_FEEDBACK_TIMEOUT_MS
+        });
+      } finally {
+        this.feedbackSending.delete(index);
+      }
+      if ("kind" in res && res.kind === "timeout") {
+        this.feedbackSent.add(index);
+        this.feedbackSavedLater.add(index);
+        return true;
+      }
+      if ("kind" in res || res.status !== 200) return false;
+      if (!(res.body && typeof res.body === "object" && res.body.sent === true)) return false;
+      this.feedbackSent.add(index);
       return true;
     }
     /** "Fix it" applied: this card is settled */
@@ -837,7 +899,11 @@ ${stripQuotedHistory(snapshot.bodyText)}`);
           lowReason: m.lowReason ?? null,
           flagType: m.flagType ?? null,
           condition: m.condition ?? null,
-          flagged: this.flagged.has(i)
+          flagged: this.flagged.has(i),
+          verdict: this.verdicts.get(i) ?? null,
+          feedbackSent: this.feedbackSent.has(i),
+          feedbackSending: this.feedbackSending.has(i),
+          feedbackSavedLater: this.feedbackSavedLater.has(i)
         };
       });
     }
