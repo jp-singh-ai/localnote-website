@@ -21,6 +21,6 @@ picks.forEach(function(p){p.addEventListener('click',function(){
  picks.forEach(function(o){o.setAttribute('aria-pressed',o===p?'true':'false');});
  said.value=s.said;wrote.value=s.wrote;
  try{if(window.goatcounter&&window.goatcounter.count)window.goatcounter.count({path:'events/chooser/'+k,title:'chooser',event:true});}catch(e){}
- btn.disabled=false;btn.click();
+ btn.disabled=false;said.setAttribute('data-src','example');btn.click();said.removeAttribute('data-src');
 });});
 })();
