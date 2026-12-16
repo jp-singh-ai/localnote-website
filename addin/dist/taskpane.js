@@ -259,9 +259,11 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
   }
   var PRACTICE_DRAFT = "Hi Maya,\n\nConfirming the renewal at $4,200 a month for 25 seats, with onboarding included, starting January 12. I will send the order form over by Friday.\n\nThanks!";
   var PRACTICE_TITLE = "Try it: your first catch";
-  var PRACTICE_BODY = "Here's a practice email with one mistake in it. Press Try Send and see what Proofaro does.";
+  var PRACTICE_BODY = "Here's a practice email with one mistake in it, checked against a sample call, not your meetings. Press Try Send.";
   var PRACTICE_BUTTON = "Try Send";
   var PRACTICE_RESULT_LINE = "That's it. In real emails, Proofaro checks this the moment you press Send.";
+  var PRACTICE_CLEAN_LINE = "\u2713 Matches the sample call. Nothing to fix.";
+  var PRACTICE_START_OVER = "Start over";
   var PRACTICE_RUNNING = "Checking\u2026";
   var PRACTICE_FAILED = "Proofaro didn't answer. Make sure the app is open, then press Try Send again.";
   var PRACTICE_FIX_STALE = "That line has changed. Fix it by hand, then press Try Send again.";
@@ -388,7 +390,8 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
   var UNCHECKED_SEND_LINE = "Proofaro wasn't running, so this email wasn't checked.";
   var NOT_CONNECTED_SEND_LINE = "Proofaro isn't connected yet, so this email wasn't checked.";
   var NO_MATCH_LINES = {
-    "no-recipients": "This email is only to you, a shared inbox or no one yet, so Proofaro can't tell which meeting it's about. It wasn't checked.",
+    // JP, Dec 15: the old line ran three lines and read like an error; this says what to do
+    "no-recipients": "Not checked yet: add who this email is to, so Proofaro knows which meeting it's about.",
     "no-meeting-in-window": "No meeting with these people in the last 30 days, so this email wasn't checked.",
     "only-weak": "Proofaro wasn't sure which meeting this email is about, so it wasn't checked. Open Proofaro to pick one."
   };
@@ -791,9 +794,17 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
       }
       return outcome;
     }
-    /** reopen the practice card from its menu entry — any number of times (P4) */
+    /**
+     * reopen the practice card from its menu entry — any number of times (P4). Dec 15: it opens
+     * fresh, with the mistake back in, so it never reopens on an already-fixed email that shows ✓
+     */
     openPractice() {
       this.practiceOpen = true;
+      this.practiceEntry = null;
+    }
+    /** Dec 15: forget the last practice run, so the card shows the practice email with its mistake again */
+    resetPractice() {
+      this.practiceEntry = null;
     }
     /** close the practice card without running it */
     closePractice() {
@@ -994,7 +1005,7 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
       return {
         visible,
         draftText: entry.draftText,
-        statusLine: checkedStatusLine(entry.result, activeHigh, activeLow),
+        statusLine: activeHigh > 0 ? null : PRACTICE_CLEAN_LINE,
         cards: this.cardsFor(entry.result, { dismissed: none, resolved: none, updated: noUpdates }),
         resultLine: PRACTICE_RESULT_LINE
       };
@@ -1044,7 +1055,7 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
         date: c.date,
         strength: c.strength ?? null,
         reason: c.reason ?? null,
-        selected: c.id === (this.chosenMeetingId ?? result.candidates[0]?.id)
+        selected: c.id === (this.chosenMeetingId ?? result.matchedMeeting?.id ?? (result.matchedMeeting ? result.candidates[0]?.id : void 0))
       }));
       if (!result.matchedMeeting) {
         if (result.mismatches.length) {
@@ -1436,15 +1447,18 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
       if (snapshot) render(session.paneModel(snapshot));
     }
     try {
-      snapshot = await readSnapshot();
-      if (checkFirst) {
-        if (sentMode) await session.checkSentNow(snapshot);
-        else await session.checkNow(snapshot);
+      const next = sentMode ? await readSentSnapshot() : await readSnapshot();
+      if (next) {
+        snapshot = next;
+        if (checkFirst) {
+          if (sentMode) await session.checkSentNow(next);
+          else await session.checkNow(next);
+        }
       }
     } finally {
       if (checkFirst) checking = false;
     }
-    render(session.paneModel(snapshot));
+    if (snapshot) render(session.paneModel(snapshot));
   }
   function standingNoticeLine() {
     const candidates = [];
@@ -1529,13 +1543,20 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
         option.selected = c.selected;
         select.append(option);
       }
+      if (!model.candidates.some((c) => c.selected)) {
+        const pick = el("option", "Pick a meeting\u2026");
+        pick.value = "";
+        pick.disabled = true;
+        pick.selected = true;
+        select.prepend(pick);
+      }
       select.addEventListener("change", () => {
         if (!snapshot) return;
         void session.switchMeeting(select.value, snapshot).then(() => {
           if (snapshot) render(session.paneModel(snapshot));
         });
       });
-      const label = el("label", "Check against a different meeting: ");
+      const label = el("label", model.state === "no-meeting" ? "Or pick the meeting this email is about: " : "Check against a different meeting: ");
       label.append(select);
       root.append(label);
     };
@@ -1545,6 +1566,8 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
       if (!practice.visible) {
         const entryBtn = el("button", PRACTICE_ENTRY);
         entryBtn.addEventListener("click", () => {
+          practiceText = null;
+          practiceLine = "";
           session.openPractice();
           if (snapshot) render(session.paneModel(snapshot));
         });
@@ -1613,7 +1636,17 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
         box.append(c);
         firstCatch ??= c;
       }
-      if (practice.resultLine) box.append(el("p", practice.resultLine, "clean"));
+      if (practice.resultLine) {
+        box.append(el("p", practice.resultLine, "clean"));
+        const again = el("button", PRACTICE_START_OVER);
+        again.addEventListener("click", () => {
+          practiceText = null;
+          practiceLine = "";
+          session.resetPractice();
+          if (snapshot) render(session.paneModel(snapshot));
+        });
+        box.append(again);
+      }
       root.append(box);
       if (practiceJustRan) {
         practiceJustRan = false;
@@ -1689,7 +1722,7 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
       root.append(change);
     } else if (model.header) root.append(el("p", model.header, "meeting"));
     if (model.alsoPossible) root.append(el("p", model.alsoPossible, "meeting"));
-    if (model.statusLine) root.append(el("p", model.statusLine, "clean"));
+    if (model.statusLine) root.append(el("p", model.statusLine, model.statusLine.startsWith("\u2713") ? "clean" : "warn"));
     if (model.recordLine) root.append(el("p", model.recordLine, "note"));
     if (model.threadAsk) {
       const ask = model.threadAsk;
@@ -1723,7 +1756,7 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
       if (also) box.append(el("p", also, "note"));
       if (card.confidence === "low" && card.lowReason) box.append(el("p", card.lowReason, "note"));
       if (card.state === "open") {
-        if (card.canFix && card.fix) {
+        if (card.canFix && card.fix && !sentMode) {
           const fix = el("button", "Fix it");
           fix.addEventListener("click", () => {
             if (!snapshot) return;
@@ -1875,8 +1908,15 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
         root.append(check);
         return;
       }
+      check.textContent = PRACTICE_RUNNING;
+      check.disabled = true;
       void readSentSnapshot().then(async (snap) => {
-        if (!snap) return;
+        if (!snap) {
+          check.textContent = CHECK_SENT_BUTTON;
+          check.disabled = false;
+          root.append(el("p", "Outlook did not hand Proofaro this email. Close and reopen it, then try again.", "notice"));
+          return;
+        }
         sentMode = true;
         snapshot = snap;
         await session.checkSentNow(snap);

@@ -259,6 +259,7 @@ ${stripQuotedHistory(snapshot.bodyText)}`);
   }
   var PRACTICE_DRAFT = "Hi Maya,\n\nConfirming the renewal at $4,200 a month for 25 seats, with onboarding included, starting January 12. I will send the order form over by Friday.\n\nThanks!";
   var PRACTICE_RESULT_LINE = "That's it. In real emails, Proofaro checks this the moment you press Send.";
+  var PRACTICE_CLEAN_LINE = "\u2713 Matches the sample call. Nothing to fix.";
   var SENT_CHECK_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1e3;
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   function shortDate(iso) {
@@ -335,7 +336,8 @@ ${stripQuotedHistory(snapshot.bodyText)}`);
     return decision.allow && decision.reason === "not-paired" ? NOT_CONNECTED_SEND_LINE : null;
   }
   var NO_MATCH_LINES = {
-    "no-recipients": "This email is only to you, a shared inbox or no one yet, so Proofaro can't tell which meeting it's about. It wasn't checked.",
+    // JP, Dec 15: the old line ran three lines and read like an error; this says what to do
+    "no-recipients": "Not checked yet: add who this email is to, so Proofaro knows which meeting it's about.",
     "no-meeting-in-window": "No meeting with these people in the last 30 days, so this email wasn't checked.",
     "only-weak": "Proofaro wasn't sure which meeting this email is about, so it wasn't checked. Open Proofaro to pick one."
   };
@@ -720,9 +722,17 @@ ${stripQuotedHistory(snapshot.bodyText)}`);
       }
       return outcome;
     }
-    /** reopen the practice card from its menu entry — any number of times (P4) */
+    /**
+     * reopen the practice card from its menu entry — any number of times (P4). Dec 15: it opens
+     * fresh, with the mistake back in, so it never reopens on an already-fixed email that shows ✓
+     */
     openPractice() {
       this.practiceOpen = true;
+      this.practiceEntry = null;
+    }
+    /** Dec 15: forget the last practice run, so the card shows the practice email with its mistake again */
+    resetPractice() {
+      this.practiceEntry = null;
     }
     /** close the practice card without running it */
     closePractice() {
@@ -923,7 +933,7 @@ ${stripQuotedHistory(snapshot.bodyText)}`);
       return {
         visible,
         draftText: entry.draftText,
-        statusLine: checkedStatusLine(entry.result, activeHigh, activeLow),
+        statusLine: activeHigh > 0 ? null : PRACTICE_CLEAN_LINE,
         cards: this.cardsFor(entry.result, { dismissed: none, resolved: none, updated: noUpdates }),
         resultLine: PRACTICE_RESULT_LINE
       };
@@ -973,7 +983,7 @@ ${stripQuotedHistory(snapshot.bodyText)}`);
         date: c.date,
         strength: c.strength ?? null,
         reason: c.reason ?? null,
-        selected: c.id === (this.chosenMeetingId ?? result.candidates[0]?.id)
+        selected: c.id === (this.chosenMeetingId ?? result.matchedMeeting?.id ?? (result.matchedMeeting ? result.candidates[0]?.id : void 0))
       }));
       if (!result.matchedMeeting) {
         if (result.mismatches.length) {
