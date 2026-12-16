@@ -390,8 +390,8 @@ ${stripQuotedHistory(snapshot2.bodyText)}`);
   var UNCHECKED_SEND_LINE = "Proofaro wasn't running, so this email wasn't checked.";
   var NOT_CONNECTED_SEND_LINE = "Proofaro isn't connected yet, so this email wasn't checked.";
   var NO_MATCH_LINES = {
-    // JP, Dec 15: the old line ran three lines and read like an error; this says what to do
-    "no-recipients": "Not checked yet: add who this email is to, so Proofaro knows which meeting it's about.",
+    // JP, Dec 15/16: the old line ran three lines and read like an error; this leads with what to do, then the one reason
+    "no-recipients": "Add who this email is going to, or pick the meeting it's about. Until then Proofaro can't tell which meeting to check it against.",
     "no-meeting-in-window": "No meeting with these people in the last 30 days, so this email wasn't checked.",
     "only-weak": "Proofaro wasn't sure which meeting this email is about, so it wasn't checked. Open Proofaro to pick one."
   };
