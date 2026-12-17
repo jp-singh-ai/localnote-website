@@ -124,7 +124,8 @@ textarea.ck:focus{outline:3px solid #b277ef;outline-offset:1px}
 <style>.footWrap{border-top:1px solid #eee7f4;padding:26px 0 30px}.footIn{max-width:1240px;margin:0 auto;padding:0 22px;display:flex;align-items:center;gap:26px;flex-wrap:wrap}.footIn .brand img{width:132px;height:auto;display:block}.footLinks{display:flex;gap:20px;flex-wrap:wrap;font-size:13.5px;font-weight:600}.footLinks a{color:#3d3652;text-decoration:none}.footLinks a:hover{color:#642DF4;text-decoration:underline}.footSep{width:1px;height:20px;background:#e2d5f7}
 @media(max-width:1000px){.footSep{display:none}}.footCopy{max-width:1240px;margin:14px auto 0;padding:0 22px;font-size:12.5px;color:#7b7187}</style><style>@media (max-width:760px){.navGuides{display:none}}@media (max-width:440px){.navPricing{display:none}}@media (max-width:480px){.brand .brandFull{display:none}.brand .brandIcon{display:block;width:34px;height:34px}}</style><style>.videoBlock{margin:26px 0 8px}.videoBlock video{display:block;width:100%;height:auto;border-radius:16px;border:1px solid #E4D9F7;box-shadow:0 18px 44px rgba(80,40,160,.10);background:#12082b}.videoBlock figcaption{font-size:14.5px;font-weight:600;color:#3d3652;margin-top:10px;text-align:center}</style><script>try{var q=new URLSearchParams(location.search);var st=function(k,v){if(v&&!sessionStorage.getItem(k))sessionStorage.setItem(k,v)};st('pf_utm_source',q.get('utm_source'));st('pf_utm_medium',q.get('utm_medium'));st('pf_utm_campaign',q.get('utm_campaign'));if(document.referrer)st('pf_referrer',document.referrer);}catch(e){}</script>
 <style>/* JP 2026-12-10: iPhone Safari zooms in when a field under 16px is tapped. Keep fields at 16px on touch screens. */@media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea,select{font-size:16px!important}}</style>
-<style>@media (max-width:640px){.navCta{gap:6px}.navCta .toolsLink{padding:7px 10px;font-size:12.5px}.navCta .btn{padding:9px 12px;font-size:13px}}</style></head>
+<style>@media (max-width:640px){.navCta{gap:6px}.navCta .toolsLink{padding:7px 10px;font-size:12.5px}.navCta .btn{padding:9px 12px;font-size:13px}}</style><style>.spot{margin:40px 0 8px;padding:22px 22px 18px;border:1px solid #e9def7;border-radius:20px;background:#fbf8ff;scroll-margin-top:80px}.spot h2{margin:0 0 8px}.spotIntro{margin:0 0 14px}.spotGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.spotBox{background:#fff;border:1px solid #e9def7;border-radius:14px;padding:14px 16px}.spotLbl{margin:0 0 8px;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#7b7187}.spotText{margin:0;white-space:pre-wrap;word-wrap:break-word;font:inherit;font-size:15px;line-height:1.55;color:#1A0A35}.spot .actionsRow{margin-top:16px}.spotHint{margin:10px 0 0;font-size:13px;color:#7b7187}@media(max-width:760px){.spotGrid{grid-template-columns:1fr}.spot{padding:18px 14px 14px}}</style>
+</head>
 <body>
 <header class="nav"><div class="navin"><a class="brand" href="/" aria-label="Proofaro home"><img class="brandFull" src="assets/lockup-300.png" alt="Proofaro"/><img class="brandIcon" src="assets/mark.png" alt="" aria-hidden="true"/></a><div class="navCta"><a class="toolsLink navFeatures" href="features">Features</a><a class="toolsLink navFreeTools" href="tools">Free tools</a><a class="toolsLink navPricing" href="pricing">Pricing</a><a class="toolsLink navGuides" href="guides">Guides</a><button class="btn" data-open="invite">Request invite</button></div></div></header>
 <div class="wrap"><a class="backlink" data-back href="/">&larr; Back</a><main>
@@ -171,6 +172,27 @@ textarea.ck:focus{outline:3px solid #b277ef;outline-offset:1px}
 <video aria-label="30-second demo: the free checker catches a $4,800 vs $4,000 mismatch" controls playsinline preload="none" width="1920" height="1080" poster="https://proofaro.ai/assets/og/check.png" src="assets/proofaro-checker-cut-v3.mp4">Your browser doesn&rsquo;t support embedded video.</video>
 <figcaption>See the free checker catch a real mismatch.</figcaption>
 </figure>
+
+<section class="spot" id="spot" aria-labelledby="spot-heading">
+<p class="eyebrow">Try it</p>
+<h2 id="spot-heading">Spot the mistake</h2>
+<p class="spotIntro">Maya wrote this recap right after a call with her client. Two things in it don&rsquo;t match what was said. Can you find them before Proofaro does?</p>
+<div class="spotGrid">
+<div class="spotBox"><p class="spotLbl">What was said on the call</p><pre class="spotText" id="spotCall">Maya: The full redesign, homepage plus five inner pages, comes to $4,800.
+Jordan: That works for us. Two rounds of revisions included?
+Maya: Two rounds, yes, and we can start next week.
+Jordan: Our launch event is March 9, so the site has to be live by March 9.
+Maya: Understood. We'll invoice half up front and half at launch.</pre></div>
+<div class="spotBox"><p class="spotLbl">Maya&rsquo;s email</p><pre class="spotText" id="spotEmail">Hi Jordan,
+
+Thanks for the call today. Confirming the full redesign, homepage plus five inner pages, for $4,200, with two rounds of revisions included. We start next week, and the site will be live by March 6, ahead of your launch event. We'll invoice half up front and half at launch.
+
+Talk soon,
+Maya</pre></div>
+</div>
+<div class="actionsRow"><button class="btn big" id="spotBtn" type="button">Check it with Proofaro</button></div>
+<p class="spotHint">Pressing it puts both texts in the checker above and runs it, here in your browser.</p>
+</section>
 
 <h2>Privacy you can verify</h2>
 <p>Do not take the sentence above on trust. Check it yourself. Pressing <b>Check</b> sends none of your text anywhere: the comparison happens entirely in this tab, and the PDF is printed by your own browser. The only requests a check triggers are a few small counting beacons to our analytics. Each one is named after its event (a check ran, a catch was found). None carries a word you pasted. Tapping “Was this wrong?” on a result card sends one more count of the same kind, that a card was marked wrong, and nothing else. When the page first opens, it loads only its own files: this page, the checker code, the fonts and the logo. If you upload a PDF, the page also loads its PDF reader from this site, and the file is read in this tab.</p>
@@ -604,5 +626,6 @@ updCounts();
 @media(max-width:560px){.navin{flex-wrap:nowrap;height:60px;padding:0 12px;gap:8px}.brand{flex:0 0 auto;min-width:0}.brand .brandFull{width:88px;height:auto}.navCta{flex-direction:row!important;flex-wrap:nowrap!important;justify-content:flex-end;align-items:center;gap:6px;min-width:0}.navCta .toolsLink{font-size:12px;padding:6px 9px}.navCta .btn{font-size:12px;padding:8px 11px;flex:0 0 auto}}
 @media(max-width:360px){.navin{padding:0 10px}.navCta .toolsLink{padding:6px 7px}}
 </style>
+<script src="assets/spot.js?v=1216a"></script>
 </body>
 </html>
