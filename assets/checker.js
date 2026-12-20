@@ -4362,6 +4362,14 @@
     // quotes and the user edits by hand. Single-flag sentences keep
     // their fix untouched, and the magnitude guard has already run
     // inside fixNumFor, so composed fixes inherit it.
+    flags.forEach(function (f) {
+      if (f.type !== 'Amount' || f.uncertain || f.negotiated || f.currencyOnly) return;
+      var period = /^(.*?)(?:\s+per\s+|\s*\/\s*)(month|year|week|quarter)$/i;
+      var m = period.exec(f.meetingFactText), d = period.exec(f.draftFactText);
+      if (m && d && m[1] === d[1] && /[0-9]/.test(m[1]) && m[2].toLowerCase() !== d[2].toLowerCase()) {
+        f.periodWarning = 'Billing frequency changed from per ' + m[2].toLowerCase() + ' to per ' + d[2].toLowerCase() + '. Verify the rate before sending.';
+      }
+    });
     (function composeSentenceFixes() {
       var bySent = {};
       flags.forEach(function (f) {
@@ -4391,7 +4399,12 @@
         var out = '', pos = 0;
         parts.forEach(function (p) { out += sent.slice(pos, p.span[0]) + p.repl; pos = p.span[1]; });
         out += sent.slice(pos);
-        group.forEach(function (g) { g.fix = out; });
+        group.forEach(function (g) {
+          g.singleFix = g.fix;
+          g.fix = out;
+          g.fixCount = group.length;
+          g.firstFix = g === group[0];
+        });
       });
     })();
 
