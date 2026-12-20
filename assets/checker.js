@@ -4370,6 +4370,48 @@
         f.periodWarning = 'Billing frequency changed from per ' + m[2].toLowerCase() + ' to per ' + d[2].toLowerCase() + '. Verify the rate before sending.';
       }
     });
+    // A missing term is a review prompt, never a proposed insertion.
+    if (!tTrunc && !dTrunc && Object.keys(operativeTermDays).length === 1 &&
+        draft.length && !draft.some(function(s){ return s.facts.terms.length; }) &&
+        /\b(invoice|fee|price|pay|payment|budget|project|cost|billing|quote|contract)\b|[$€£₹]\s*\d/i.test(draftText) &&
+        !/\b(?:due|payable|pay(?:ment)?)\b[^.!?\n]{0,35}\b\d+\s+days?\b/i.test(draftText)) {
+      var term = termEntries.find(function(e){
+        return operativeTermDays[e.f.days] && !e.history && !e.rejected && !e.conditional &&
+          !e.retired && !e.example && !supersededTerms[entryKey(e)] && !uncertainTerms[entryKey(e)] &&
+          !/\?|\b(?:maybe|proposed|tentative|instead of|not)\b/i.test(e.s.text);
+      });
+      if (term) addFlag({type:'PaymentTerms', confidence:'Low', dropped:true, draftIndex:-1,
+        draftSentence:null, draftSpan:null, draftFactText:null, meetingSentence:term.s.text,
+        meetingSpan:term.f.span,meetingFactText:term.f.raw,timestamp:term.s.timestamp,fix:null});
+    }
+
+    // Compare a single scheduled time on each side. Never infer a timezone offset.
+    function scheduledTimes(list) {
+      var times=[];
+      list.forEach(function(s){
+        var re=/\b(?:(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?m\b\.?|([01]?\d|2[0-3]):([0-5]\d)\b)(?:\s+(Pacific|Eastern|Central|Mountain|[PECM][DS]?T|UTC|GMT|IST)\b)?/gi, m;
+        while ((m=re.exec(s.text))) {
+          if (/[:$£€₹\d]$/.test(s.text.slice(0,m.index)) || s.text.charAt(re.lastIndex)===':') continue;
+          if (!m[3] && !/\b(at|meet|meeting|call|starts?|ends?|schedule|demo|session|appointment|from|by)\b/i.test(s.text)) continue;
+          var hr=m[3]?(+m[1]%12+(m[3].toLowerCase()==='p'?12:0)):+m[4];
+          var raw=m[0].replace(/\.$/,'');
+          times.push({s:s,raw:raw,span:[m.index,m.index+raw.length],minutes:hr*60+Number(m[2]||m[5]||0),
+            zone:(m[6]||'').toLowerCase().replace(/^pacific$/,'pt').replace(/^eastern$/,'et').replace(/^mountain$/,'mt').replace(/^central$/,'ct')});
+        }
+      });
+      return times;
+    }
+    var callTimes=scheduledTimes(meeting), draftTimes=scheduledTimes(draft);
+    if (callTimes.length===1 && draftTimes.length===1 && !tTrunc && !dTrunc) {
+      var ct=callTimes[0],dt=draftTimes[0];
+      if (ct.minutes!==dt.minutes || (ct.zone && dt.zone && ct.zone!==dt.zone)) {
+        var confident=ct.zone===dt.zone && !/\?|\b(maybe|tentative|could|instead of|not|might)\b/i.test(ct.s.text+' '+dt.s.text);
+        addFlag({type:'Time',confidence:confident?'High':'Low',draftIndex:dt.s.index,
+          draftSentence:dt.s.text,draftSpan:dt.span,draftFactText:dt.raw,meetingSentence:ct.s.text,
+          meetingSpan:ct.span,meetingFactText:ct.raw,timestamp:ct.s.timestamp,
+          fix:confident?fixFor(dt.s.text,dt.span,ct.raw):null});
+      }
+    }
     (function composeSentenceFixes() {
       var bySent = {};
       flags.forEach(function (f) {
@@ -4556,7 +4598,7 @@
 
     return {
       flags: flags,
-      stats: { transcriptWords: tWords, draftWords: dWords, truncatedTranscript: tTrunc, truncatedDraft: dTrunc, meetingSentences: meeting.length, draftSentences: draft.length, saidFacts: comparableFacts(meeting), wroteFacts: comparableFacts(draft) },
+      stats: { transcriptWords: tWords, draftWords: dWords, truncatedTranscript: tTrunc, truncatedDraft: dTrunc, meetingSentences: meeting.length, draftSentences: draft.length, saidFacts: comparableFacts(meeting)+callTimes.length, wroteFacts: comparableFacts(draft)+draftTimes.length },
       meeting: meeting, draft: draft,
       // resolved chains per kind (pass #10): [{operative, superseded,
       // uncertain}] with entry keys "sentenceIndex:factIndex" — the
