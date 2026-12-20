@@ -5,6 +5,10 @@
    is sent; GoatCounter sets no cookies. */
 (function(){
 var SAMPLES={
+ company:{said:"Dana: Our procurement team approved the vendor agreement with payment terms of net 30.",
+  wrote:"Hi Dana, confirming the vendor agreement with payment terms of net 60."},
+ consultant:{said:"Ari: The advisory fee is $3,500 per month.",
+  wrote:"Hi Ari, confirming the advisory fee of $3,000 per month."},
  freelancer:{said:"Dana: So the full website redesign comes to four thousand eight hundred dollars.\nYou: That works. Three rounds of revisions are included, and I'll have the first design to you by March 6.\nDana: Perfect. Invoice us when the first design is in.",
   wrote:"Hi Dana,\n\nThanks for the call. Confirming the website redesign at $4,000, with three rounds of revisions included. You'll have the first design by March 6, and I'll send the invoice then.\n\nThanks"},
  agency:{said:"Priya: We're happy with the plan. The campaign launches on April 14, and the retainer is six thousand dollars a month.\nYou: Great. And billing stays net 30, invoiced monthly.\nPriya: Yes, net 30 works for our finance team.",
