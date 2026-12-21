@@ -308,7 +308,27 @@ main>section.band:last-of-type{margin-bottom:26px}
 .heroHeadB .freeScope{margin:0 auto 5px;color:#33264c;font-size:15px;line-height:1.4;text-wrap:balance}
 .heroHeadB .audLine{font-size:15px;text-wrap:balance}
 @media(max-width:700px){.heroHeadB .freeScope,.heroHeadB .audLine{font-size:14px}.heroHeadB .audLine{margin-bottom:12px}.whoPick{row-gap:8px}}
-</style><style>.audLine a,.audLine a:visited{color:#3545c5;text-decoration:underline;text-underline-offset:3px}.whoBtn:target{outline:3px solid #642df4;outline-offset:3px;scroll-margin-top:160px}</style><style>.demoSection .heroVideo{width:min(400px,86vw,40svh)}.heroVideo [role=status]:empty{display:none}</style></head>
+</style><style>.audLine a,.audLine a:visited{color:#3545c5;text-decoration:underline;text-underline-offset:3px}.whoBtn:target{outline:3px solid #642df4;outline-offset:3px;scroll-margin-top:160px}</style><style>.demoSection .heroVideo{width:min(400px,86vw,40svh)}.heroVideo [role=status]:empty{display:none}</style><style>/* wide screens: fill the empty space beside short sections */
+@media(min-width:900px){
+.demoSection{display:grid;grid-template-columns:minmax(0,560px) auto;grid-template-rows:1fr auto auto auto 1fr;grid-template-areas:". v" "h v" "p1 v" "p2 v" ". v";column-gap:64px;justify-content:center;text-align:left}
+.demoSection>.heroVideo figcaption{text-align:center}
+.demoSection>p{font-size:17px;line-height:1.6}
+.demoSection>.secHead{grid-area:h;text-align:left;margin:0 0 8px}
+.demoSection>.heroVideo{grid-area:v;margin:0}
+.demoSection>p{grid-area:p1;margin:0;max-width:540px}
+.demoSection>p~p{grid-area:p2;margin-top:14px}
+#workflows .wfHead{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:48px;align-items:end}
+#workflows .wfHead .stepsLede{max-width:620px}
+#workflows .wfHead .ntWorks{margin:0;display:block;max-width:none}
+#catches .feedBox{max-width:1100px}
+#catches .feedWhat{font-size:16px}
+}
+#compare .secGrid{grid-template-columns:1fr;justify-items:center;text-align:center;gap:14px}
+#compare .vsRow{justify-content:center}
+#compare .vsLink:first-child{padding-left:20px}
+@media(max-width:700px){#compare .secGrid{justify-items:stretch;text-align:left}#compare .vsLink:first-child{padding-left:0}}
+</style>
+</head>
 <body>
 <header class="nav"><div class="navin"><a class="brand" href="/" aria-label="Proofaro home"><img class="brandFull" src="assets/lockup-300.png" alt="Proofaro"/><img class="brandIcon" src="assets/mark.png" alt="Proofaro"/></a><div class="navCta"><a class="toolsLink navFeatures" href="features">Features</a><a class="toolsLink navFreeTools" href="tools">Free tools</a><a class="toolsLink navPricing" href="pricing">Pricing</a><a class="toolsLink navGuides" href="guides">Guides</a><details class="navMenu"><summary>Menu</summary><div class="navMenuList"><a href="/features">Features</a><a href="/tools">Free tools</a><a href="/pricing">Pricing</a><a href="/guides">Guides</a></div></details><button class="btn" data-open="invite">Request invite</button></div></div></header>
 <main>
@@ -444,9 +464,11 @@ main>section.band:last-of-type{margin-bottom:26px}
 
 <section class="section sectionDiv" id="workflows">
   <div class="container">
+    <div class="wfHead"><div>
     <h2 class="secHead">Ready after the call</h2>
     <p class="stepsLede">Keep your notetaker for the summary. Proofaro does the follow-through on the money: it prepares each step on your computer, and nothing goes out until you send it.</p>
-    <p class="ntWorks"><b>Works with Granola, Otter and Fathom notes.</b> Paste them in, and your email, invoice or contract is checked against them.</p>
+    </div>
+    <p class="ntWorks"><b>Works with Granola, Otter and Fathom notes.</b> Paste them in, and your email, invoice or contract is checked against them.</p></div>
     <div class="wfGrid">
       <article class="wf">
         <span class="wfNum" aria-hidden="true">1</span>
