@@ -217,7 +217,51 @@
       var ratio = Math.max(dFact.value, mFact.value) / Math.min(dFact.value, mFact.value);
       if (ratio >= 10) return null;
     }
-    return dSent.slice(0, dSpan[0]) + formatLike(draftRaw, mFact) + dSent.slice(dSpan[1]);
+    var said = formatLike(draftRaw, mFact);
+    // "One design batch" -> "Three design batches", not "three design batches"
+    if (/^[A-Z]/.test(draftRaw || '') && /^[a-z]/.test(said)) said = said.charAt(0).toUpperCase() + said.slice(1);
+    var out = dSent.slice(0, dSpan[0]) + said;
+    var rest = dSent.slice(dSpan[1]);
+    // a count's noun follows its number: "one round" -> "two rounds", never
+    // "two round" (JP's Maya check, 2026-12-19)
+    if (dFact && dFact.nounRaw && isFinite(mFact.value)) {
+      var nm = new RegExp('^([^.!?;:]{0,30}?\\b)' + dFact.nounRaw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').exec(rest);
+      if (nm) {
+        // "1 revision round": the noun is a modifier and the container after it
+        // carries the number ("3 revision rounds")
+        var head = /^(\s+)([A-Za-z]+)\b/.exec(rest.slice(nm[0].length));
+        if (head && CONTAINER_NOUN.test(head[2])) {
+          var at = nm[0].length + head[1].length;
+          rest = rest.slice(0, at) + nounForCount(head[2], mFact.value) + rest.slice(at + head[2].length);
+        } else {
+          rest = nm[1] + nounForCount(dFact.nounRaw, mFact.value) + rest.slice(nm[0].length);
+        }
+      }
+    }
+    return out + rest;
+  }
+  var CONTAINER_NOUN = /^(?:rounds?|cycles?|pass(?:es)?|iterations?|sessions?|batch(?:es)?)$/i;
+  var IRREGULAR_PLURAL = { person: 'people', man: 'men', woman: 'women', child: 'children', foot: 'feet', tooth: 'teeth', mouse: 'mice' };
+  var IRREGULAR_SINGULAR = {};
+  Object.keys(IRREGULAR_PLURAL).forEach(function (k) { IRREGULAR_SINGULAR[IRREGULAR_PLURAL[k]] = k; });
+  function keepCase(model, w) { return /^[A-Z]/.test(model) ? w.charAt(0).toUpperCase() + w.slice(1) : w; }
+  // the noun in the number a count needs: one of it, or several
+  function nounForCount(noun, value) {
+    var w = noun.toLowerCase();
+    if (value === 1) {
+      if (IRREGULAR_SINGULAR[w]) return keepCase(noun, IRREGULAR_SINGULAR[w]);
+      if (/(?:ss|us|is)$/.test(w) || !/s$/.test(w)) return noun;
+      if (/[^aeiou]ies$/.test(w)) return noun.slice(0, -3) + (/[A-Z]$/.test(noun) ? 'Y' : 'y');
+      if (/(?:sses|xes|zes|ches|shes)$/.test(w)) return noun.slice(0, -2);
+      return noun.slice(0, -1);
+    }
+    if (IRREGULAR_PLURAL[w]) return keepCase(noun, IRREGULAR_PLURAL[w]);
+    if (IRREGULAR_SINGULAR[w] || (/s$/.test(w) && !/(?:ss|us|is)$/.test(w))) return noun;
+    var up = /[A-Z]$/.test(noun) && noun.length > 1;
+    if (/is$/.test(w)) return noun.slice(0, -2) + (up ? 'ES' : 'es');
+    if (/[^aeiou]y$/.test(w)) return noun.slice(0, -1) + (up ? 'IES' : 'ies');
+    if (/(?:s|x|z|ch|sh)$/.test(w)) return noun + (up ? 'ES' : 'es');
+    return noun + (up ? 'S' : 's');
   }
   function fullSpanOf(f) { return f.fullSpan || f.span; }
   function fullRawOf(text, f) { var sp = fullSpanOf(f); return text.slice(sp[0], sp[1]); }
