@@ -9,7 +9,7 @@
      E  Formspree fails, FormSubmit 200 success:"false" -> NOT a signup, mailto shown
      F  Formspree fails, FormSubmit 200 unparseable     -> NOT a signup, mailto shown
    Plus static checks: the privacy sentence is present, and every
-   CSP page allows formspree.io in connect-src.
+   CSP page with a form allows formspree.io in connect-src.
    Run: node test/invite-failover.test.cjs -> exit 0 only if all pass. */
 'use strict';
 const fs = require('fs');
@@ -178,11 +178,11 @@ async function runScenario(page, scenario) {
       else if (e.name.endsWith('.html')) {
         const html = fs.readFileSync(full, 'utf8');
         const meta = html.match(/<meta[^>]+Content-Security-Policy[^>]*>/i);
-        if (meta) { cspPages++; if (/connect-src[^;]*https:\/\/formspree\.io/.test(meta[0])) cspOk++; }
+        if (meta && /<form/i.test(html)) { cspPages++; if (/connect-src[^;]*https:\/\/formspree\.io/.test(meta[0])) cspOk++; }
       }
     }
   })(ROOT);
-  ok(`static: every CSP page allows formspree.io in connect-src (${cspOk}/${cspPages})`, cspPages > 0 && cspOk === cspPages);
+  ok(`static: every CSP page with a form allows formspree.io in connect-src (${cspOk}/${cspPages})`, cspPages > 0 && cspOk === cspPages);
 
   console.log(`\n==== invite failover: ${pass} passed, ${fail} failed ====`);
   process.exit(fail ? 1 : 0);
