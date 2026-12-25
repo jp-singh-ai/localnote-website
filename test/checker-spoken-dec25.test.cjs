@@ -29,3 +29,7 @@ test('"net like 45" is read as net 45', () => {
   assert.ok(f, 'caught'); assert.equal(f.confidence, 'High')
   assert.equal(check('Payment terms are net, um, 45.', 'Payment terms are net 45.').flags.length, 0)
 })
+test('the fix for a spoken term leaves the filler out', () => {
+  const f = check('Payment terms are net like 45.', 'Payment terms are net 30.').flags.find((x) => /net/.test(x.draftFactText || ''))
+  assert.equal(f.fix, 'Payment terms are net 45.')
+})

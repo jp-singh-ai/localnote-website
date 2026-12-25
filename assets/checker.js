@@ -1627,6 +1627,8 @@
       if (!mf) return null;
       if (df && df.dayForm && !mf.dayForm) return 'within ' + mf.days + ' days';
       if (df && !df.dayForm && mf.dayForm) return 'net ' + mf.days;
+      // a spoken term keeps its filler out of the fix: "net like 45" is written "net 45"
+      if (!mf.dayForm && /^net\W+(?:like|um+|uh+|er|erm|about|around|roughly|say|basically|so)\b/i.test(mf.raw)) return (/^N/.test(mf.raw) ? 'Net ' : 'net ') + mf.days;
       return mf.raw;
     }
     function fixFor(dSent, dSpan, replacement) {
