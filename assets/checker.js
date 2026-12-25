@@ -609,10 +609,11 @@
     for (t1 of tm) mask(t1.index, t1.index + t1[0].length);
     var work = masked.join('');
     // payment terms ("net 30", "net thirty") are checkable facts
-    var reTmD = /\bnet\s*-?\s*(\d{1,3})\b/gi;
+    // spoken terms carry filler between "net" and the days ("net like 45", "net, um, 30": JP's Mac test, 2026-12-24)
+    var reTmD = /\bnet(?:[\s,]+(?:like|um+|uh+|er|erm|about|around|roughly|say|basically|so)\b)*[\s,]*-?\s*(\d{1,3})\b/gi;
     while ((m = reTmD.exec(work))) { facts.terms.push({ days: parseInt(m[1], 10), raw: s.slice(m.index, m.index + m[0].length), span: [m.index, m.index + m[0].length] }); mask(m.index, m.index + m[0].length); }
     work = masked.join('');
-    var reTmW = new RegExp('\\bnet\\s+(' + NUMWORD + '(?:[-\\s]+' + NUMWORD + ')*)', 'gi');
+    var reTmW = new RegExp('\\bnet(?:[\\s,]+(?:like|um+|uh+|er|erm|about|around|roughly|say|basically|so)\\b)*[\\s,]+(' + NUMWORD + '(?:[-\\s]+' + NUMWORD + ')*)', 'gi');
     while ((m = reTmW.exec(work))) {
       var tv = wordVal(m[1]);
       if (tv !== null && tv >= 0 && tv <= 365) { facts.terms.push({ days: tv, raw: s.slice(m.index, m.index + m[0].length), span: [m.index, m.index + m[0].length] }); mask(m.index, m.index + m[0].length); }
@@ -841,6 +842,12 @@
       if (cVal !== null && MONEY_CTX.test(s)) {
         facts.money.push({ value: cVal, raw: s.slice(m.index, m.index + rawW.length), span: [m.index, m.index + rawW.length] });
         mask(m.index, m.index + rawW.length); work = masked.join(''); continue;
+      }
+      // a spoken echo of a count just said in digits ("500 units, five hundred") repeats that
+      // count; it is not a second, money figure (JP's Mac test, 2026-12-24)
+      if (val >= 100) {
+        var echoM = /\b(\d[\d,]*)\s+[A-Za-z]+[,\s]*$/.exec(s.slice(Math.max(0, m.index - 40), m.index));
+        if (echoM && parseFloat(echoM[1].replace(/,/g, '')) === val) { mask(m.index, m.index + rawW.length); work = masked.join(''); continue; }
       }
       // bare spoken number of money-like size ("agreed on eight thousand") -> money
       if (val >= 100) {
@@ -1494,6 +1501,15 @@
        asserts the floated value as the agreed term is measured against
        the standing value, exactly like a history quote. */
     function factConditional(s, f) {
+      var before0 = s.text.slice(0, f.span[0]);
+      // spoken calls (JP's Mac test, 2026-12-24): a value floated with "maybe" or "perhaps" in its own
+      // clause, or said inside an if-clause ("If you do grow past 60 seats next year, we can talk"),
+      // states no agreed term
+      var clause0 = before0.slice(Math.max(before0.lastIndexOf(','), before0.lastIndexOf(';')) + 1);
+      if (/\b(maybe|perhaps)\b/i.test(clause0)) return true;
+      // a value ruled out ("we can't really do net 30 this year") is not the agreed one
+      if (/\b(can't|can’t|cannot|can not|won't|won’t|wouldn't|couldn't|no longer|instead of|rather than|not going to)\b/i.test(clause0)) return true;
+      if (/(?:^|[\s(])(if|unless|in case)\b[^,;]*$/i.test(before0) && !/\bif\s+possible\b/i.test(before0)) return true;
       if (!/\bif\b/i.test(s.text)) return false; // an if somewhere in the sentence
       var before = s.text.slice(0, f.span[0]);
       if (/\b(would|could|might)\b/i.test(before)) return true; // in conditional mood before the value
@@ -1524,6 +1540,27 @@
        own, which is an ordinary restatement with its own authority. */
     var EXAMPLE_MARK_RE = /\b(for\s+example|for\s+instance|e\.g\.)\b/i;
     var EXAMPLE_PARTY_RE = /\b(last|another|previous|other|different)\s+(client|customer|company|vendor|project|account|deal|engagement)\b/i;
+    /* Another party's figure, spoken (JP's Mac test, 2026-12-24): "I know Northgate got it. 5,100 a month."
+       and "My old agency charged me like 20 grand" are someone else's deal. A value counts as theirs when
+       its own clause names a former vendor before it, or when it stands in a short fragment right after a
+       line where another named company got, paid or was charged something. Treated like an example. */
+    var FORMER_PARTY_RE = /\b(?:my|our|their)\s+(?:old|previous|former|last|current)\s+(?:agency|vendor|provider|supplier|contractor|freelancer|consultant|firm|company|team|developer|designer)\b/i;
+    var OTHER_GOT_RE = /\b([A-Z][a-z]{2,}(?:\s+[A-Z][a-z]+)?)\s+(?:got|gets|pays|paid|is\s+paying|was\s+charged|charged|signed\s+(?:at|for))\b/;
+    function factOtherParty(s, f, prev) {
+      var before = s.text.slice(0, f.span[0]);
+      var clause = before.slice(Math.max(before.lastIndexOf(','), before.lastIndexOf(';')) + 1);
+      if (FORMER_PARTY_RE.test(clause)) return true;
+      if (!prev) return false;
+      var words = s.text.replace(/[^A-Za-z0-9$,.\s]/g, ' ').trim().split(/\s+/).length;
+      if (words > 6) return false;
+      var g = OTHER_GOT_RE.exec(prev.text);
+      if (!g || g.index === 0) return false;
+      // a speaker's own name or the person spoken to is not another party
+      return !(prev.speaker && prev.speaker.indexOf(g[1]) >= 0);
+    }
+    ['money', 'counts', 'percent'].forEach(function (kind) {
+      meeting.forEach(function (s, i) { s.facts[kind].forEach(function (f) { if (factOtherParty(s, f, meeting[i - 1])) f.example = true; }); });
+    });
     function factExample(s, f) {
       var before = s.text.slice(0, f.span[0]);
       var m = EXAMPLE_MARK_RE.exec(before);
@@ -1634,6 +1671,8 @@
       if (!mf) return null;
       if (df && df.dayForm && !mf.dayForm) return 'within ' + mf.days + ' days';
       if (df && !df.dayForm && mf.dayForm) return 'net ' + mf.days;
+      // a spoken term keeps its filler out of the fix: "net like 45" is written "net 45"
+      if (!mf.dayForm && /^net\W+(?:like|um+|uh+|er|erm|about|around|roughly|say|basically|so)\b/i.test(mf.raw)) return (/^N/.test(mf.raw) ? 'Net ' : 'net ') + mf.days;
       return mf.raw;
     }
     function fixFor(dSent, dSpan, replacement) {
